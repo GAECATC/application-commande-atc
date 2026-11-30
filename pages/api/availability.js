@@ -96,10 +96,10 @@ export default async function handler(req, res) {
         visible: item.visible !== false
       }));
     try {
-      const scope = req.body?.scope === "habitual" ? "habitual" : "delivery";
+      const scope = "habitual";
       const saved = await replaceProductAllocations({
         partnerId,
-        deliveryDate: scope === "habitual" ? DEFAULT_AVAILABILITY_DATE : deliveryDate,
+        deliveryDate: DEFAULT_AVAILABILITY_DATE,
         allocations
       });
       const message = String(req.body?.message || "").trim().slice(0, 2000);

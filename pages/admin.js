@@ -133,7 +133,6 @@ export default function Admin() {
   const [allocationVisibilityDraft, setAllocationVisibilityDraft] = useState({});
   const [savedAllocationProductIds, setSavedAllocationProductIds] = useState([]);
   const [orderedByProduct, setOrderedByProduct] = useState({});
-  const [availabilitySaveScope, setAvailabilitySaveScope] = useState("delivery");
   const [availabilitySelectionMode, setAvailabilitySelectionMode] = useState("single");
   const [availabilityMessage, setAvailabilityMessage] = useState("");
   const [availabilityDirty, setAvailabilityDirty] = useState(false);
@@ -544,15 +543,12 @@ export default function Admin() {
       id: target.id,
       name: target.name,
       email: target.email,
-      deliveryDate: data.deliveryDate,
-      configuredForDelivery: Boolean(data.configured)
+      deliveryDate: data.deliveryDate
     })));
     const availableTargetIds = targetPartners.map((target) => target.id);
     setAvailabilityTargetIds(Array.isArray(selectedTargetIds)
       ? availableTargetIds.filter((id) => selectedTargetIds.includes(id))
-      : selectedGroup
-        ? availabilityResults.filter(({ data }) => !data.configured).map(({ target }) => target.id)
-        : availableTargetIds);
+      : availableTargetIds);
     setAvailabilityProducts(productData.products || []);
     setAvailabilityDeliveryDate(availabilityData.deliveryDate || "");
     const savedAllocations = availabilityData.allocations || [];
@@ -592,7 +588,7 @@ export default function Admin() {
           allocations,
           message: availabilityMessage,
           sendEmail: false,
-          scope: availabilitySelectionMode === "single" ? availabilitySaveScope : "delivery"
+          scope: "habitual"
         })
       });
       return { response, data: await response.json() };
@@ -600,14 +596,10 @@ export default function Admin() {
     setSavingAvailability(false);
     const failed = results.find((result) => !result.response.ok);
     if (failed) return setMessage(failed.data.error || "Enregistrement des disponibilités refusé.");
-    const excludedTargets = availabilityTargets.filter((target) => !availabilityTargetIds.includes(target.id));
-    const isSavedGroup = availabilityPartnerId.startsWith("group:");
     const isTemporaryGroup = availabilityPartnerId === "temporary";
-    const savedScope = availabilitySelectionMode === "single" && availabilitySaveScope === "habitual"
+    const savedScope = availabilityTargetIds.length === 1
       ? "Liste habituelle enregistrée."
-      : isSavedGroup || isTemporaryGroup
-        ? `Disponibilités de cette livraison enregistrées pour ${availabilityTargetIds.length} client(s)${isSavedGroup ? " du groupe" : " de la sélection ponctuelle"}.${excludedTargets.length ? ` ${excludedTargets.map((target) => target.name).join(", ")} reste${excludedTargets.length > 1 ? "nt" : ""} en disponibilités individuelles.` : ""}`
-        : "Disponibilités de cette livraison enregistrées pour ce client.";
+      : `Listes habituelles enregistrées pour ${availabilityTargetIds.length} clients.`;
     setAvailabilitySaveNotice("Les modifications ont bien été enregistrées.");
     setMessage(`${savedScope} Aucun mail n’a été envoyé.`);
     setAvailabilityDirty(false);
@@ -1641,7 +1633,6 @@ export default function Admin() {
               ["saved", "Groupe enregistré"]
             ].map(([mode, label]) => <button className={availabilitySelectionMode === mode ? "active" : ""} type="button" key={mode} onClick={() => {
               setAvailabilitySelectionMode(mode);
-              setAvailabilitySaveScope("delivery");
               setTemporaryAvailabilityIds([]);
               loadAvailability("");
             }}>{label}</button>)}
@@ -1688,22 +1679,9 @@ export default function Admin() {
               <div className="availability-target-list">
                 {availabilityTargets.map((target) => <label key={target.id}>
                   <input type="checkbox" checked={availabilityTargetIds.includes(target.id)} onChange={(event) => setAvailabilityTargetIds((current) => event.target.checked ? [...current, target.id] : current.filter((id) => id !== target.id))} />
-                  {target.name}{target.configuredForDelivery ? " — déjà personnalisé pour cette livraison" : ""}
+                  {target.name}
                 </label>)}
               </div>
-            </div>}
-            {availabilitySelectionMode === "single" && <div className="availability-scope-picker">
-              <div>
-                <strong>Enregistrer pour</strong>
-              </div>
-              <label className={availabilitySaveScope === "delivery" ? "active" : ""}>
-                <input type="radio" name="availability-scope" value="delivery" checked={availabilitySaveScope === "delivery"} onChange={() => { setAvailabilitySaveScope("delivery"); setAvailabilityDirty(true); setAvailabilityReadyToSend(false); }} />
-                Cette livraison uniquement
-              </label>
-              <label className={availabilitySaveScope === "habitual" ? "active" : ""}>
-                <input type="radio" name="availability-scope" value="habitual" checked={availabilitySaveScope === "habitual"} onChange={() => { setAvailabilitySaveScope("habitual"); setAvailabilityDirty(true); setAvailabilityReadyToSend(false); }} />
-                Liste habituelle
-              </label>
             </div>}
             <div className="availability-email-recipients">
               <strong>Envoyer le mail à</strong>

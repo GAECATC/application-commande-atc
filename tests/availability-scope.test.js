@@ -2,16 +2,16 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { resolveAvailabilitySource } = require("../lib/availability-scope");
 
-test("la liste de la livraison est prioritaire", () => {
+test("la liste habituelle reste prioritaire sur une ancienne exception", () => {
   const delivery = [{ productId: "tomate", quantity: 10 }];
   const habitual = [{ productId: "carotte", quantity: 5 }];
   assert.deepEqual(resolveAvailabilitySource(delivery, habitual, []), {
-    allocations: delivery,
-    source: "delivery"
+    allocations: habitual,
+    source: "habitual"
   });
 });
 
-test("la liste habituelle revient après une exception", () => {
+test("la liste habituelle prime sur une ancienne livraison", () => {
   const habitual = [{ productId: "carotte", quantity: 5 }];
   const previousException = [{ productId: "tomate", quantity: 10 }];
   assert.deepEqual(resolveAvailabilitySource([], habitual, previousException), {
