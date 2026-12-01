@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildCrateSummary, countSaladCratesByType } = require("../lib/crate-summary");
+const { buildCrateSummary, countSaladCratesByType, formatCrateCount } = require("../lib/crate-summary");
 
 test("les abréviations LPA et LS restent reconnues comme des laitues", () => {
   const rows = buildCrateSummary([
@@ -59,4 +59,78 @@ test("les autres conditionnements conservent leurs capacités", () => {
   assert.deepEqual([byId.get("Aubergine").capacity, byId.get("Aubergine").fullCrates, byId.get("Aubergine").remainder], [20, 2, 1]);
   assert.deepEqual([byId.get("Haricot vert").capacity, byId.get("Haricot vert").fullCrates, byId.get("Haricot vert").remainder], [19, 1, 1]);
   assert.deepEqual([byId.get("Courgette").capacity, byId.get("Courgette").fullCrates, byId.get("Courgette").remainder], [12.5, 4, 1]);
+});
+
+
+test("les contenances confirmées distinguent caisses vertes, rouges, pomme et plateaux", () => {
+  const rules = [
+    ["Pain de sucre", 19, "verte"], ["Chicorée Trévise", 16, "verte"],
+    ["Céleri-rave", 12, "pomme"], ["Oignons", 30, "verte"], ["Navets", 25, "verte"],
+    ["Panais", 12, "pomme"], ["Carottes", 15, "pomme"],
+    ["Patates douces", 20, "rouge"], ["Poireaux", 10, "plateau"],
+    ["Radis noirs", 15, "pomme"], ["Pommes de terre", 20, "plateau"], ["Radis daïkon", 10, "plateau"]
+  ];
+  const rows = buildCrateSummary([{ items: rules.map(([productName, capacity]) => ({ productName, productId: productName, unit: "kg", quantity: capacity * 2 + 1 })) }]);
+  assert.equal(rows.length, rules.length);
+  for (const [name, capacity, type] of rules) {
+    const row = rows.find((row) => row.name === name);
+    assert.equal(row.capacity, capacity, name);
+    assert.equal(row.type, type, name);
+    assert.equal(row.fullCrates, 2, name);
+    assert.equal(row.remainder, 1, name);
+  }
+  assert.equal(formatCrateCount({ crateEquivalent: 1, type: "plateau" }), "1 plateau");
+  assert.equal(formatCrateCount({ crateEquivalent: 2.5, type: "plateau" }), "2,5 plateaux");
+  assert.equal(formatCrateCount({ crateEquivalent: 2, type: "verte" }), "2 caisses vertes");
+  assert.equal(formatCrateCount({ crateEquivalent: 1, type: "rouge" }), "1 caisse rouge");
+  assert.equal(formatCrateCount({ crateEquivalent: 2, type: "pomme" }), "2 caisses pomme");
+});
+
+test("les abréviations, identifiants historiques et noms importés utilisent les mêmes contenances", () => {
+  const rows = buildCrateSummary([{ items: [
+    { productId: "pdt-conservation-kg", productName: "Ancienne référence renommée", unit: "kg", quantity: 41 },
+    { productId: "file-item:test", productName: "Pomme de terre", unit: "kg", quantity: 95.9 },
+    { productId: "celeri-rave-kg", productName: "Céleri", unit: "kg", quantity: 13 },
+    { productId: "pds", productName: "PDS", unit: "kg", quantity: 20 },
+    { productId: "renomme", productName: "Référence renommée", originalProductName: "Poireau", unit: "kg", quantity: 45.5 }
+  ] }]);
+  assert.equal(rows.find((row) => row.name === "Ancienne référence renommée").capacity, 20);
+  assert.equal(rows.find((row) => row.name === "Pomme de terre").type, "plateau");
+  assert.equal(rows.find((row) => row.name === "Céleri").type, "pomme");
+  assert.equal(rows.find((row) => row.name === "PDS").capacity, 19);
+  assert.equal(rows.find((row) => row.name === "Référence renommée").crateEquivalent, 4.55);
+});
+
+test("aucun poids n’est déduit pour les pièces, produits voisins ou quantités non valides", () => {
+  const rows = buildCrateSummary([{ items: [
+    { productName: "Céleri branche", unit: "kg", quantity: 12 },
+    { productName: "Radis botte", unit: "kg", quantity: 15 },
+    { productName: "Pain de sucre", unit: "piece", quantity: 19 },
+    { productName: "Poireaux", unit: "kg", quantity: 0 },
+    { productName: "Oignons", unit: "kg", quantity: -2 },
+    { productName: "Carottes", unit: "kg", quantity: Infinity },
+    { productName: "Navets", unit: "kg", quantity: "invalide" }
+  ] }]);
+  assert.equal(rows.length, 0);
+});
+
+test("les poids de plusieurs commandes sont cumulés avant le calcul des contenants", () => {
+  const rows = buildCrateSummary([
+    { partnerId: "a", items: [{ productId: "poireaux", productName: "Poireaux", unit: "kg", quantity: 6 }] },
+    { partnerId: "b", items: [{ productId: "poireaux", productName: "Poireaux", unit: "kg", quantity: 9 }] }
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].quantity, 15);
+  assert.equal(rows[0].capacity, 10);
+  assert.equal(formatCrateCount(rows[0]), "1,5 plateaux");
+});
+
+
+test("daïkon et daïcon restent des plateaux de 10 kg, distincts des radis noirs", () => {
+  for (const productName of ["Radis Daïkon", "Radis daïcons", "Radidaïcons"]) {
+    const [row] = buildCrateSummary([{ items: [{ productName, unit: "kg", quantity: 25 }] }]);
+    assert.equal(row.capacity, 10);
+    assert.equal(row.type, "plateau");
+    assert.equal(formatCrateCount(row), "2,5 plateaux");
+  }
 });

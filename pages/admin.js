@@ -9,7 +9,7 @@ const { isBasketPartner } = require("../lib/basket-clients");
 import PartnerEmailsEditor from "../components/PartnerEmailsEditor";
 const { parseEmailList } = require("@/lib/partner-emails");
 import Image from "next/image";
-const { buildCrateSummary, countSaladCratesByType } = require("@/lib/crate-summary");
+const { buildCrateSummary, countSaladCratesByType, formatCrateCount } = require("@/lib/crate-summary");
 const { canSaveCatalog, isCompleteAdminSnapshot } = require("@/lib/admin-catalog-safety");
 
 const currency = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
@@ -1316,9 +1316,9 @@ export default function Admin() {
             <strong>Total des caisses de laitues à charger :</strong> {formatSaladCrateTotal(saladCrates)}
           </p>}
           <div className="crate-summary-list">{otherCrates.map((row) => <div key={row.id}>
-            <input className="mobile-prep-check" type="checkbox" aria-label={`Valider les caisses de ${row.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.deliveryDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.deliveryDate, `crate:${row.id}`, event.target.checked)} />
+            <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.type === "plateau" ? "les plateaux" : "les caisses"} de ${row.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.deliveryDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.deliveryDate, `crate:${row.id}`, event.target.checked)} />
             <strong>{row.name}</strong>
-            <span>{formatNumber(row.crateEquivalent)} caisse{row.crateEquivalent === 1 ? "" : "s"}</span>
+            <span>{formatCrateCount(row)} <small>({formatNumber(row.capacity)} kg/{row.type === "plateau" ? "plateau" : "caisse"})</small></span>
           </div>)}</div>
         </section>}
 
