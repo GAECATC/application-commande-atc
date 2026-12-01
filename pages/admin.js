@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 const { PRODUCT_CATEGORIES } = require("@/lib/product-categories");
-const { isFreshProduce } = require("@/lib/product-seasons");
 import Link from "next/link";
 import OrderReplyHistory from "../components/OrderReplyHistory";
 import AdminOrderEntry from "../components/AdminOrderEntry";
-import FileBasketEditor from "../components/FileBasketEditor";
-import BasketCsvImport from "../components/BasketCsvImport";
+import BasketComposer from "../components/BasketComposer";
+const { normalizeBasketSearch } = require("../lib/basket-search");
 const { isBasketPartner } = require("../lib/basket-clients");
 import PartnerEmailsEditor from "../components/PartnerEmailsEditor";
 const { parseEmailList } = require("@/lib/partner-emails");
@@ -27,7 +26,6 @@ function catalogFailureMessage(error) {
 }
 const emptyPartner = { id: "", name: "", code: "", email: "", active: true, priceListId: "" };
 const emptyProduct = { name: "", category: PRODUCT_CATEGORIES[0], unit: "kg", price: 0, stock: 0, active: true, sortOrder: 100 };
-const emptyBasket = { id: "", name: "", partnerId: "", active: true, items: {} };
 const emptyClientGroup = { id: "", name: "", memberIds: [] };
 
 function buildOrderMatrix(orders) {
@@ -84,13 +82,11 @@ export default function Admin() {
   const [partners, setPartners] = useState([]);
   const [baskets, setBaskets] = useState([]);
   const [openBasketId, setOpenBasketId] = useState(null);
-  const [fileBasketDraft, setFileBasketDraft] = useState(null);
-  const [basketDraft, setBasketDraft] = useState(emptyBasket);
-  const [savingBasket, setSavingBasket] = useState(false);
-  const [basketCatalog, setBasketCatalog] = useState([]);
-  const [loadingBasketCatalog, setLoadingBasketCatalog] = useState(false);
-  const [basketCategory, setBasketCategory] = useState("tous");
-  const [basketSearch, setBasketSearch] = useState("");
+  const [composerBasket, setComposerBasket] = useState(null);
+  const [composerVersion, setComposerVersion] = useState(0);
+  const [composerDirty, setComposerDirty] = useState(false);
+  const [basketLibrarySearch, setBasketLibrarySearch] = useState("");
+  const [basketLibraryClient, setBasketLibraryClient] = useState("");
   const [summary, setSummary] = useState(null);
   const [preparationChecks, setPreparationChecks] = useState({});
   const [preparationError, setPreparationError] = useState("");
@@ -227,32 +223,9 @@ export default function Admin() {
   const effectiveCatalogCategory = catalogCategory === "__all__" || catalogGroups.some(([category]) => category === catalogCategory)
     ? catalogCategory
     : (catalogGroups[0]?.[0] || "");
-  const basketProducts = useMemo(() => {
-    const search = basketSearch.trim().toLocaleLowerCase("fr");
-    return basketCatalog
-      .filter(isFreshProduce)
-      .filter((product) => {
-        if (basketCategory === "selectionnes") return Number(basketDraft.items[product.id] || 0) > 0;
-        if (basketCategory !== "tous" && product.category !== basketCategory) return false;
-        return !search || product.name.toLocaleLowerCase("fr").includes(search);
-      })
-      .sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base", numeric: true }));
-  }, [basketCatalog, basketDraft.items, basketCategory, basketSearch]);
-  const basketCategories = useMemo(() => {
-    const present = new Set(basketCatalog.filter(isFreshProduce).map((product) => product.category).filter(Boolean));
-    return [...present].sort((categoryA, categoryB) => {
-      const indexA = PRODUCT_CATEGORIES.indexOf(categoryA);
-      const indexB = PRODUCT_CATEGORIES.indexOf(categoryB);
-      if (indexA === -1 && indexB === -1) return categoryA.localeCompare(categoryB, "fr");
-      if (indexA === -1) return 1;
-      if (indexB === -1) return -1;
-      return indexA - indexB;
-    });
-  }, [basketCatalog]);
-  const basketEstimatedPrice = useMemo(() => basketCatalog.reduce(
-    (sum, product) => sum + Number(basketDraft.items[product.id] || 0) * Number(product.price || 0),
-    0
-  ), [basketCatalog, basketDraft.items]);
+  const visibleBaskets = useMemo(() => baskets.filter((basket) =>
+    (!basketLibraryClient || basket.partnerId === basketLibraryClient) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
+  ), [baskets, basketLibraryClient, basketLibrarySearch]);
 
   useEffect(() => {
     const saved = localStorage.getItem("atc-admin-password");
@@ -306,34 +279,6 @@ export default function Admin() {
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
   }, [availabilityDirty, dirtyProductIds.length, dirtyPartnerIds.length, savingCatalog, catalogPendingCount]);
-
-  useEffect(() => {
-    const selectedPartner = partners.find((partner) => partner.id === basketDraft.partnerId);
-    if (!selectedPartner || !authenticated) return;
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setBasketCatalog([]);
-        setLoadingBasketCatalog(true);
-      }
-    });
-    fetch(`/api/products?includeHidden=true&priceListId=${encodeURIComponent(selectedPartner.priceListId)}`, {
-      headers: { "x-admin-password": password }
-    })
-      .then(async (response) => ({ response, data: await response.json() }))
-      .then(({ response, data }) => {
-        if (cancelled) return;
-        setBasketCatalog(response.ok ? (data.products || []) : []);
-        if (!response.ok) setMessage(data.error || "Tarifs du client impossibles à charger.");
-      })
-      .catch(() => {
-        if (!cancelled) setMessage("Tarifs du client impossibles à charger.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingBasketCatalog(false);
-      });
-    return () => { cancelled = true; };
-  }, [authenticated, basketDraft.partnerId, partners, password]);
 
   async function login(event) {
     event.preventDefault();
@@ -456,35 +401,19 @@ export default function Admin() {
     setMessage("Groupe supprimé. Les clients et leurs disponibilités n’ont pas été modifiés.");
   }
 
-  function editBasket(basket) {
-    if (basket.source === "file") { setFileBasketDraft(basket); return; }
-    setFileBasketDraft(null);
-    setBasketCategory("selectionnes");
-    setBasketDraft({
-      id: basket.id,
-      name: basket.name,
-      partnerId: basket.partnerId,
-      active: basket.active !== false,
-      items: Object.fromEntries(basket.items.map((item) => [item.productId, String(item.quantity)]))
-    });
+  function editBasket(basket = null, duplicate = false) {
+    if (composerDirty && !window.confirm("Abandonner la composition en cours ?")) return;
+    setComposerDirty(false);
+    setComposerBasket(basket ? { ...basket, ...(duplicate ? { id: "", name: `${basket.name} (copie)`, active: false, revision: 0 } : {}) } : null);
+    setComposerVersion((current) => current + 1);
+    requestAnimationFrame(() => document.getElementById("basket-composer")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  async function saveBasket() {
-    const items = Object.entries(basketDraft.items)
-      .map(([productId, quantity]) => ({ productId, quantity: Number(quantity) }))
-      .filter((item) => item.quantity > 0);
-    setSavingBasket(true);
-    const response = await fetch("/api/baskets", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ ...basketDraft, items })
-    });
+  async function proposeBasket(basket) {
+    const response = await fetch("/api/baskets", { method: "POST", headers, body: JSON.stringify({ ...basket, action: "save-composition", active: true }) });
     const data = await response.json();
-    setSavingBasket(false);
-    if (!response.ok) return setMessage(data.error || "Enregistrement du panier refusé.");
-    setBasketDraft(emptyBasket);
-    setBasketCategory("tous");
-    setMessage("Panier enregistré.");
+    if (!response.ok) return setMessage(data.error || "Proposition du panier refusée.");
+    setMessage("Panier proposé à la commande.");
     await loadAdminData();
   }
 
@@ -493,7 +422,7 @@ export default function Admin() {
     const response = await fetch("/api/baskets", { method: "DELETE", headers, body: JSON.stringify({ id: basket.id }) });
     const data = await response.json();
     if (!response.ok) return setMessage(data.error || "Suppression du panier refusée.");
-    if (basketDraft.id === basket.id) setBasketDraft(emptyBasket);
+    if (composerBasket?.id === basket.id) { setComposerBasket(null); setComposerVersion((value) => value + 1); setComposerDirty(false); }
     setMessage("Panier supprimé.");
     await loadAdminData();
   }
@@ -1523,51 +1452,20 @@ export default function Admin() {
       {adminView === "order-entry" && <section className="panel no-print"><AdminOrderEntry partners={partners} baskets={baskets} password={password} onSaved={() => loadAdminData()} /></section>}
       <section className={`panel no-print basket-admin-panel admin-workspace ${adminView === "baskets" ? "active" : ""}`}>
         <div className="section-heading">
-          <div>
-            <h2>Paniers</h2>
-          </div>
-          <button className="primary" type="button" disabled={savingBasket} onClick={saveBasket}>
-            {savingBasket ? "Enregistrement..." : basketDraft.id ? "Mettre à jour le panier" : "Créer le panier"}
-          </button>
+          <h2>Paniers</h2>
+          <button className="ghost" type="button" onClick={() => editBasket()}>Nouveau panier</button>
         </div>
-        <BasketCsvImport partners={partners} password={password} onSaved={() => loadAdminData()} />
-        {fileBasketDraft && <FileBasketEditor key={fileBasketDraft.id} basket={fileBasketDraft} password={password} onSaved={() => loadAdminData()} onClose={() => setFileBasketDraft(null)} />}
-        <div className="basket-admin-form">
-          <label>Nom du panier<input value={basketDraft.name} onChange={(event) => setBasketDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Ex. Panier tomate" /></label>
-          <label>Client<select value={basketDraft.partnerId} onChange={(event) => { setBasketCategory("tous"); setBasketDraft({ ...emptyBasket, partnerId: event.target.value }); }}>
-            <option value="">Choisir un client</option>
-            {partners.filter((partner) => partner.active && isBasketPartner(partner)).map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
-          </select></label>
-          <label className="toggle"><input type="checkbox" checked={basketDraft.active} onChange={(event) => setBasketDraft((current) => ({ ...current, active: event.target.checked }))} />Actif</label>
-        </div>
-        <div className="basket-product-toolbar">
-          <div className="basket-season-tabs" aria-label="Filtrer les légumes par catégorie">
-            {[["tous", "Tous les légumes"], ...basketCategories.map((category) => [category, category]), ["selectionnes", "Sélectionnés"]].map(([value, label]) => (
-              <button className={basketCategory === value ? "active" : ""} type="button" key={value} onClick={() => setBasketCategory(value)}>{label}</button>
-            ))}
-          </div>
-          <input type="search" value={basketSearch} onChange={(event) => setBasketSearch(event.target.value)} placeholder="Rechercher un légume" aria-label="Rechercher un légume" />
-        </div>
-        {basketDraft.partnerId && (
-          <div className="basket-price-summary">
-            <span>{partners.find((partner) => partner.id === basketDraft.partnerId)?.name}</span>
-            <strong>Total estimé : {currency.format(basketEstimatedPrice)}</strong>
-          </div>
-        )}
-        <div className="basket-product-editor">
-          {basketProducts.map((product) => (
-            <label key={product.id}>
-              <span>{product.name}<small>{currency.format(product.price)} / {unitLabel(product.unit)}</small></span>
-              <input type="number" min="0" step={product.unit === "kg" ? "0.01" : "1"} value={basketDraft.items[product.id] || ""} onChange={(event) => setBasketDraft((current) => ({ ...current, items: { ...current.items, [product.id]: event.target.value } }))} />
-            </label>
-          ))}
-          {!basketProducts.length && <p className="basket-empty">{loadingBasketCatalog ? "Chargement…" : basketDraft.partnerId ? "Aucun légume sélectionné." : "Choisir un client"}</p>}
-        </div>
-        {baskets.length > 0 && <div className="basket-admin-list">
-          {baskets.map((basket) => <article key={basket.id} className="basket-admin-card">
+        <div id="basket-composer"><BasketComposer key={composerVersion} basket={composerBasket} partners={partners} password={password} onDirtyChange={setComposerDirty} onClose={() => editBasket()} onSaved={async () => { setComposerDirty(false); setComposerBasket(null); setComposerVersion((value) => value + 1); setMessage("Panier enregistré."); await loadAdminData(); }} /></div>
+        <div className="basket-library-heading"><h3>Paniers enregistrés</h3><div className="admin-entry-fields">
+          <input type="search" aria-label="Rechercher un panier" placeholder="Rechercher un panier" value={basketLibrarySearch} onChange={(e) => setBasketLibrarySearch(e.target.value)} />
+          <select aria-label="Filtrer les paniers par client" value={basketLibraryClient} onChange={(e) => setBasketLibraryClient(e.target.value)}><option value="">Tous les clients paniers</option>{partners.filter(isBasketPartner).map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}</select>
+        </div></div>
+        {!visibleBaskets.length && <p>Aucun panier trouvé.</p>}
+        {visibleBaskets.length > 0 && <div className="basket-admin-list">
+          {visibleBaskets.map((basket) => <article key={basket.id} className="basket-admin-card">
             <div className="basket-admin-card-heading">
-              <div><strong>{basket.name}</strong><span>{partners.find((partner) => partner.id === basket.partnerId)?.name || basket.partnerId} · {basket.items.length} produit(s) · {basket.active ? "Actif" : "Inactif"}</span></div>
-              <div className="actions"><button className="ghost" type="button" onClick={() => setOpenBasketId((current) => current === basket.id ? null : basket.id)}>{openBasketId === basket.id ? "Masquer la composition" : "Voir la composition"}</button><button className="ghost" type="button" onClick={() => editBasket(basket)}>Modifier</button><button className="danger" type="button" onClick={() => removeBasket(basket)}>Supprimer</button></div>
+              <div><strong>{basket.name}</strong><span>{partners.find((partner) => partner.id === basket.partnerId)?.name || basket.partnerId} · {basket.items.length} produit(s) · {basket.active ? "Proposé à la commande" : "Non proposé"}</span></div>
+              <div className="actions"><button className="ghost" type="button" onClick={() => setOpenBasketId((current) => current === basket.id ? null : basket.id)}>{openBasketId === basket.id ? "Masquer la composition" : "Voir la composition"}</button><button className="ghost" type="button" onClick={() => editBasket(basket)}>Modifier</button><button className="ghost" type="button" onClick={() => editBasket(basket, true)}>Dupliquer</button>{!basket.active && <button className="ghost" type="button" onClick={() => proposeBasket(basket)}>Proposer à la commande</button>}<button className="danger" type="button" onClick={() => removeBasket(basket)}>Supprimer</button></div>
             </div>
             {openBasketId === basket.id && <div className="basket-detail-table basket-admin-preview">
               <div className="basket-detail-row basket-detail-header"><span>Produit</span><span>Quantité</span><span>Prix unitaire</span><span>Total</span></div>

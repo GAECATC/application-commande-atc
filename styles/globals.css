@@ -2058,3 +2058,25 @@ form {
 
 .file-basket-edit-row { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(90px, 1fr)) auto; gap: 12px; align-items: end; margin: 12px 0; }
 @media (max-width: 760px) { .file-basket-edit-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Composition des paniers en lignes et bibliothèque */
+#basket-composer { scroll-margin-top: 110px; }
+.basket-composer > fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.basket-composer-heading, .basket-composer-row { display: grid; grid-template-columns: minmax(200px, 2.5fr) minmax(90px, .7fr) minmax(70px, .6fr) minmax(100px, .8fr) minmax(90px, .8fr) auto; gap: 12px; align-items: center; }
+.basket-composer-heading { padding: 10px 0; font-weight: 700; }
+.basket-composer-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.basket-composer-row input, .basket-composer-row select { width: 100%; min-width: 0; }
+.basket-autocomplete { position: relative; min-width: 0; }
+.basket-suggestions { position: absolute; top: 100%; left: 0; right: 0; z-index: 25; list-style: none; margin: 4px 0 0; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #163a2826; max-height: 300px; overflow-y: auto; }
+.basket-suggestions li { padding: 10px; cursor: pointer; border-radius: 6px; }
+.basket-suggestions li.active, .basket-suggestions li:hover { background: #edf4df; }
+.basket-suggestions li small { display: block; color: var(--muted); }
+.basket-composer-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: center; margin: 16px 0; }
+.basket-composer-footer > strong { font-size: 1.15rem; }
+.basket-library-heading { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 20px; }
+.basket-library-heading .admin-entry-fields > input, .basket-library-heading .admin-entry-fields > select { flex: 1 1 220px; width: auto; }
+@media (max-width: 800px) {
+  .basket-composer-heading { display: none; }
+  .basket-composer-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .basket-composer-row .basket-autocomplete { grid-column: 1 / -1; }
+}

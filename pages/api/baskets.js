@@ -1,3 +1,5 @@
+const { randomUUID } = require("node:crypto");
+const { isBasketPartner } = require("@/lib/basket-clients");
 const {
   deleteBasketTemplate,
   getBasketTemplates,
@@ -59,13 +61,35 @@ export default async function handler(req, res) {
   if (req.method === "POST") {
     try {
       const body = req.body || {};
+      if (body.action === "save-composition") {
+        const partner = (await getPartners()).find((p) => p.id === body.partnerId && p.active && isBasketPartner(p));
+        if (!partner) throw new Error("Choisissez Panier étudiant ou Panier Saint-Genix");
+      }
       if (body.source === "file") {
-        const existing = (await getBasketTemplates({ partnerId: body.partnerId, includeInactive: true })).find((b) => b.id === body.id && b.source === "file");
-        if (!existing) throw new Error("Panier importé introuvable");
-        const [basket] = await saveFileBasketTemplates({ partnerId: existing.partnerId, baskets: [{ ...body, sourceKey: existing.sourceKey }], expected: { [existing.sourceKey]: body.revision } });
+        const existing = body.id ? (await getBasketTemplates({ partnerId: body.partnerId, includeInactive: true })).find((b) => b.id === body.id && b.source === "file") : null;
+        if (body.id && !existing) throw new Error("Panier enregistré introuvable");
+        if (!body.id && body.action !== "save-composition") throw new Error("Panier enregistré introuvable");
+        const sourceKey = existing?.sourceKey || `editor:${randomUUID()}`;
+        const [basket] = await saveFileBasketTemplates({ partnerId: body.partnerId, baskets: [{ ...body, sourceKey }], expected: { [sourceKey]: existing ? body.revision : 0 } });
         return res.status(200).json({ basket });
       }
-      if (body.id && (await getBasketTemplates({ includeInactive: true })).some((b) => b.id === body.id && b.source === "file")) throw new Error("Utilisez l’éditeur de composition importée");
+      const existing = await getBasketTemplates({ includeInactive: true });
+      if (body.id && existing.some((b) => b.id === body.id && b.source === "file")) throw new Error("Utilisez l’éditeur de composition enregistrée");
+      if (body.action === "save-composition") {
+        if (body.id && !existing.some((b) => b.id === body.id && b.partnerId === body.partnerId)) throw new Error("Panier introuvable pour ce client");
+        if (existing.some((b) => b.id !== body.id && b.partnerId === body.partnerId && b.name.trim().toLowerCase() === String(body.name || "").trim().toLowerCase())) throw new Error("Un panier porte déjà ce nom pour ce client");
+        const partner = (await getPartners()).find((p) => p.id === body.partnerId);
+        const products = await getProducts({ includeHidden: true, priceListId: partner.priceListId });
+        const ids = new Set();
+        if (!Array.isArray(body.items) || !body.items.length) throw new Error("Ajoutez au moins un produit");
+        for (const item of body.items) {
+          const product = item && products.find((p) => p.id === item.productId);
+          const quantity = Number(item?.quantity);
+          if (!product || !Number.isFinite(quantity) || quantity <= 0 || quantity > 999999 || (product.unit !== "kg" && !Number.isInteger(quantity)) || Math.abs(quantity * 100 - Math.round(quantity * 100)) > 0.000001) throw new Error("Produit ou quantité invalide");
+          if (ids.has(product.id)) throw new Error("Un produit est présent deux fois dans le panier");
+          ids.add(product.id);
+        }
+      }
       const basket = await upsertBasketTemplate(body);
       return res.status(200).json({ basket });
     } catch (error) {

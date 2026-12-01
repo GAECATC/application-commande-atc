@@ -1,26 +1,22 @@
-# Compositions importées et commandes
+# Composition des paniers dans l’administration
 
-## Parcours
+L’onglet Paniers utilise maintenant un éditeur ligne par ligne. L’interface d’import CSV est retirée. Les paniers déjà importés restent dans la même base, avec leurs noms, prix et compositions ; aucune suppression ni migration supplémentaire n’est nécessaire.
 
-Dans Paniers, choisir Panier étudiant ou Panier Saint-Genix, puis le CSV. L’aperçu apparaît automatiquement : les noms, unités, quantités et prix viennent du fichier, sans association au catalogue. Valider pour enregistrer. L’import complet est transactionnel sous MySQL : une erreur annule tout le lot.
+## Composer
 
-Colonnes : `Référence;Panier;Produit;Quantité;Unité;Prix unitaire`. Référence est facultative mais recommandée pour conserver une identité même en cas de changement du nom. Répéter la référence et le nom du panier sur chaque ligne de sa composition. Exemple : `2026-S49-POIREAUX`. Les quantités sont celles d’un seul panier, au maximum deux décimales ; prix en euros par kg ou pièce, au maximum quatre décimales. Un prix zéro est accepté explicitement ; un prix vide est refusé. CSV UTF-8, séparateur point-virgule ou virgule.
+Choisir Panier étudiant ou Panier Saint-Genix, nommer le panier, taper un produit, choisir une suggestion avec les flèches et Entrée ou la souris. Les recherches patate et salade proposent les références correspondantes du catalogue. Entrée passe à la quantité ; Entrée dans la quantité ajoute une nouvelle ligne. Les prix de la grille du client, montants de ligne et total sont affichés. Les lignes totalement vides ne sont pas enregistrées.
 
-Un même produit et une même unité ne figurent qu’une fois dans un panier. Les produits importés n’ajoutent ni ne modifient de référence dans le catalogue professionnel. Le tarif du fichier fait foi pour ces compositions. Les paniers créés manuellement avec le catalogue conservent leur fonctionnement.
+Les paniers créés à partir du catalogue utilisent ses références et ses prix. Actualiser les tarifs recharge la grille. Les paniers déjà importés gardent leurs noms et tarifs enregistrés jusqu’à une correction explicite ; ils ne sont pas renommés ni rapprochés automatiquement. Pour ceux-ci, Actualiser les tarifs reprend seulement les références exactes et non ambiguës, en conservant les autres prix ; on peut aussi sélectionner explicitement un produit ou corriger son nom et son prix.
 
-## Noms, prix et réimports
+## Retrouver et réutiliser
 
-Modifier sur la carte du panier ouvre l’éditeur de sa composition importée : noms, quantités, unités et prix sont modifiables. Ces changements concernent les futures commandes. Les commandes déjà passées conservent leurs noms, prix et compositions enregistrés à l’époque.
+La bibliothèque se recherche par nom et se filtre par client. Modifier corrige la composition pour les prochaines commandes. Dupliquer prépare une nouvelle composition, initialement non proposée à la commande, sans remplacer le panier d’origine. La case Proposer à la commande et le bouton du même nom activent un panier enregistré. Les commandes déjà passées conservent leurs compositions et prix d’origine.
 
-Un CSV avec une référence déjà présente propose de remplacer la composition existante. La référence doit rester identique quand on corrige le nom dans le fichier. L’aperçu affiche ce remplacement avant validation ; si une autre personne a modifié la composition entre-temps, l’enregistrement est refusé et il faut actualiser l’aperçu. Les changements manuels ne sont donc pas écrasés par un aperçu périmé. Après une modification manuelle, reporter la correction dans le fichier de planning avant le prochain import, ou vérifier soigneusement le nouvel aperçu. Aucun synchronisme avec un fichier local externe n’est possible sans nouvel import.
+Les paniers importés S49 restent utilisables pour les 70 Poireaux et 49 Courge étudiants. Le passage de commande reste distinct de la composition. Étudiants : préparation mercredi et livraison jeudi ; Saint-Genix : livraison vendredi.
 
-Sans colonne Référence, l’identité initiale est dérivée du nom : renommer ensuite ce nom dans le CSV crée une nouvelle identité. Un nom déjà pris par un autre panier est refusé. Les références sont propres à chaque client et doivent inclure l’année et la semaine pour garder les semaines séparées.
+## Stockage et compatibilité
 
-## Commandes
-
-L’onglet Passage de commande permet de commander au nom de tout client actif sans son code. Les compositions importées utilisent leurs propres prix. Les quantités de légumes sont calculées côté serveur. Les commandes restent actives à préparer. La confirmation par mail est à cocher.
-
-Étudiants : préparation mercredi, livraison jeudi. Saint-Genix : livraison vendredi. Pour S49 étudiants : 70 Poireaux et 49 Courge, livraison du 3 décembre 2026. Aucune commande réelle n’est créée par l’installation.
+Le stockage historique des références catalogue et celui des compositions importées sont conservés. Une copie de composition importée réutilise le stockage installé par la migration précédente. Les sauvegardes et la procédure de retour arrière de cette migration restent documentées ci-dessous. Retirer le bloc CSV ne supprime aucun panier ni fichier de sauvegarde. Les anciens utilitaires d’import restent disponibles pour compatibilité technique ; ils ne sont plus proposés dans l’interface.
 
 ## Installation MySQL et retour arrière
 
