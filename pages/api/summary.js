@@ -187,9 +187,16 @@ function buildBasketTotals(orders) {
   const totals = new Map();
   for (const order of orders) {
     for (const basket of order.baskets || []) {
-      const current = totals.get(basket.basketId) || { ...basket, quantity: 0 };
+      const key = `${order.partnerId}:${basket.basketId}`;
+      let preparationDate;
+      if (order.partnerId === "panier-etudiant") {
+        const date = new Date(`${order.deliveryDate}T12:00:00Z`);
+        date.setUTCDate(date.getUTCDate() - 1);
+        preparationDate = date.toISOString().slice(0, 10);
+      }
+      const current = totals.get(key) || { ...basket, quantity: 0, partnerId: order.partnerId, partnerName: order.partnerName, preparationDate };
       current.quantity += Number(basket.quantity);
-      totals.set(basket.basketId, current);
+      totals.set(key, current);
     }
   }
   return Array.from(totals.values()).sort((a, b) => a.name.localeCompare(b.name, "fr"));

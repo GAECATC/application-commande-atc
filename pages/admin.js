@@ -3,6 +3,9 @@ const { PRODUCT_CATEGORIES } = require("@/lib/product-categories");
 const { isFreshProduce } = require("@/lib/product-seasons");
 import Link from "next/link";
 import OrderReplyHistory from "../components/OrderReplyHistory";
+import AdminOrderEntry from "../components/AdminOrderEntry";
+import BasketCsvImport from "../components/BasketCsvImport";
+const { isBasketPartner } = require("../lib/basket-clients");
 import PartnerEmailsEditor from "../components/PartnerEmailsEditor";
 const { parseEmailList } = require("@/lib/partner-emails");
 import Image from "next/image";
@@ -1300,6 +1303,7 @@ export default function Admin() {
         {[
           ["orders", "Commandes", summary?.orders?.length || 0],
           ["baskets", "Paniers", baskets.length],
+          ["order-entry", "Passage de commande", null],
           ["availability", "Disponibilités", null],
           ["clients", "Clients", partners.length],
           ["catalog", "Catalogue", products.length]
@@ -1417,8 +1421,9 @@ export default function Admin() {
         {deliverySummary.baskets?.length > 0 && <div className="harvest-baskets">
           <h3>Paniers à préparer</h3>
           <div className="harvest-basket-grid">
-            {deliverySummary.baskets.map((basket) => <article className="harvest-basket-card" key={basket.basketId}>
+            {deliverySummary.baskets.map((basket) => <article className="harvest-basket-card" key={`${basket.partnerId || ""}:${basket.basketId}`}>
               <header><strong>{basket.name}</strong><span>{formatNumber(basket.quantity)} panier{Number(basket.quantity) > 1 ? "s" : ""}</span></header>
+              {basket.partnerName && <p>{basket.partnerName}{basket.preparationDate ? ` · Préparation le ${new Date(`${basket.preparationDate}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" })}` : ""}</p>}
               <div className="basket-detail-table">
                 {basket.items.map((item, index) => <div className="basket-detail-row harvest-basket-row" key={`${item.productName}-${index}`}>
                   <span>{item.productName}</span>
@@ -1511,6 +1516,7 @@ export default function Admin() {
         }) : <p>Aucune commande en cours.</p>}
       </section>
 
+      {adminView === "order-entry" && <section className="panel no-print"><AdminOrderEntry partners={partners} baskets={baskets} password={password} onSaved={() => loadAdminData()} /></section>}
       <section className={`panel no-print basket-admin-panel admin-workspace ${adminView === "baskets" ? "active" : ""}`}>
         <div className="section-heading">
           <div>
@@ -1520,11 +1526,12 @@ export default function Admin() {
             {savingBasket ? "Enregistrement..." : basketDraft.id ? "Mettre à jour le panier" : "Créer le panier"}
           </button>
         </div>
+        <BasketCsvImport partners={partners} password={password} onSaved={() => loadAdminData()} />
         <div className="basket-admin-form">
           <label>Nom du panier<input value={basketDraft.name} onChange={(event) => setBasketDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Ex. Panier tomate" /></label>
-          <label>Client<select value={basketDraft.partnerId} onChange={(event) => { setBasketCategory("tous"); setBasketDraft((current) => ({ ...current, partnerId: event.target.value })); }}>
+          <label>Client<select value={basketDraft.partnerId} onChange={(event) => { setBasketCategory("tous"); setBasketDraft({ ...emptyBasket, partnerId: event.target.value }); }}>
             <option value="">Choisir un client</option>
-            {partners.filter((partner) => partner.active).map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
+            {partners.filter((partner) => partner.active && isBasketPartner(partner)).map((partner) => <option key={partner.id} value={partner.id}>{partner.name}</option>)}
           </select></label>
           <label className="toggle"><input type="checkbox" checked={basketDraft.active} onChange={(event) => setBasketDraft((current) => ({ ...current, active: event.target.checked }))} />Actif</label>
         </div>

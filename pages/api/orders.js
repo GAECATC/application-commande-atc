@@ -1,5 +1,5 @@
 const { cancelOrder, clearPreparationChecks, createOrder, getBasketTemplates, getOrders, getPartnerByCredentials, getPartners, getProductAllocations, getProducts, updateOrder, validateOrder, validateProductAllocations } = require("@/lib/db");
-const { getNextPartnerDelivery } = require("@/lib/schedule");
+const { getNextPartnerDelivery, getAdminDelivery } = require("@/lib/schedule");
 const { isAdmin } = require("@/lib/auth");
 const { classifyMailError, sendAdminOrderAlert, sendOrderConfirmation, sendOrderReply } = require("@/lib/mailer");
 const { MAX_ORDER_COMMENT_LENGTH, normalizeOrderComment } = require("@/lib/order-comment");
@@ -94,17 +94,36 @@ export default async function handler(req, res) {
     try {
       const { partnerId, code, items, comment, basketSelections } = req.body || {};
       if (String(comment || "").length > MAX_ORDER_COMMENT_LENGTH) return res.status(400).json({ error: "Commentaire trop long" });
-      const partner = await getPartnerByCredentials(partnerId, code);
+      const adminCreate = req.body?.action === "admin-create";
+      if (adminCreate && !isAdmin(req)) return res.status(401).json({ error: "Accès admin refusé" });
+      const partner = adminCreate
+        ? (await getPartners()).find((entry) => entry.id === partnerId && entry.active)
+        : await getPartnerByCredentials(partnerId, code);
       if (!partner) return res.status(401).json({ error: "Connexion partenaire requise" });
 
-      const delivery = getNextPartnerDelivery(partner.id);
-      const cleanItems = Array.isArray(items) ? items : [];
+      const delivery = adminCreate ? getAdminDelivery(partner.id, req.body.deliveryDate) : getNextPartnerDelivery(partner.id);
+      let cleanItems = Array.isArray(items) ? items : [];
       const basketSnapshots = await buildBasketSnapshots(partner, basketSelections);
+      if (adminCreate) {
+        const catalog = await getProducts({ includeHidden: true, priceListId: partner.priceListId });
+        const productById = new Map(catalog.map((p) => [p.id, p]));
+        const totals = new Map();
+        for (const item of cleanItems) {
+          const product = item && productById.get(item.productId);
+          if (!product || !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0 || (product.unit !== "kg" && !Number.isSafeInteger(Number(item.quantity)))) throw new Error("Produit ou quantité invalide");
+          totals.set(item.productId, (totals.get(item.productId) || 0) + Number(item.quantity));
+        }
+        for (const basket of basketSnapshots) for (const item of basket.items) totals.set(item.productId, (totals.get(item.productId) || 0) + item.quantity * basket.quantity);
+        cleanItems = [...totals].map(([productId, quantity]) => ({ productId, quantity: Math.round(quantity * 1000000) / 1000000 }));
+        if (!cleanItems.length) throw new Error("Sélectionnez au moins un panier ou un produit");
+      }
       const allocations = await getProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, inheritPrevious: true });
-      const allowedProductIds = allocations.filter((item) => item.visible !== false).map((item) => item.productId);
-      await validateProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, items: cleanItems });
+      const allowedProductIds = adminCreate ? cleanItems.map((item) => item.productId) : allocations.filter((item) => item.visible !== false).map((item) => item.productId);
+      if (!adminCreate) await validateProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, items: cleanItems });
       const order = await createOrder({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, harvestDay: delivery.harvestDay, items: cleanItems, comment: normalizeOrderComment(comment), basketSnapshots, allowedProductIds });
-      const [email, adminEmail] = await Promise.all([notifyOrder(partner, order, "created"), notifyAdmin(partner, order, "created")]);
+      const [email, adminEmail] = adminCreate && req.body.sendEmail !== true
+        ? [{ sent: false, skipped: true }, { sent: false, skipped: true }]
+        : await Promise.all([notifyOrder(partner, order, "created"), notifyAdmin(partner, order, "created")]);
       return res.status(201).json({ order, delivery, email, adminEmail });
     } catch (error) {
       console.error("Order creation failed", error);
@@ -232,6 +251,12 @@ export default async function handler(req, res) {
 };
 
 async function buildBasketSnapshots(partner, selections) {
+  if (selections !== undefined && !Array.isArray(selections)) throw new Error("Sélection de paniers invalide");
+  const ids = new Set();
+  for (const selection of selections || []) {
+    if (!selection || !selection.basketId || !Number.isSafeInteger(Number(selection.quantity)) || Number(selection.quantity) <= 0 || ids.has(selection.basketId)) throw new Error("Nombre de paniers invalide ou panier en double");
+    ids.add(selection.basketId);
+  }
   const requested = (Array.isArray(selections) ? selections : [])
     .map((selection) => ({ basketId: String(selection.basketId || ""), quantity: Math.floor(Number(selection.quantity || 0)) }))
     .filter((selection) => selection.basketId && selection.quantity > 0);
