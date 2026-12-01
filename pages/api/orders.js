@@ -102,7 +102,7 @@ export default async function handler(req, res) {
       if (!partner) return res.status(401).json({ error: "Connexion partenaire requise" });
 
       const delivery = adminCreate ? getAdminDelivery(partner.id, req.body.deliveryDate) : getNextPartnerDelivery(partner.id);
-      let cleanItems = Array.isArray(items) ? items : [];
+      let cleanItems = (Array.isArray(items) ? items : []).filter((item) => !String(item?.productId).startsWith("file-item:"));
       const basketSnapshots = await buildBasketSnapshots(partner, basketSelections);
       if (adminCreate) {
         const catalog = await getProducts({ includeHidden: true, priceListId: partner.priceListId });
@@ -116,10 +116,14 @@ export default async function handler(req, res) {
         for (const basket of basketSnapshots) for (const item of basket.items) totals.set(item.productId, (totals.get(item.productId) || 0) + item.quantity * basket.quantity);
         cleanItems = [...totals].map(([productId, quantity]) => ({ productId, quantity: Math.round(quantity * 1000000) / 1000000 }));
         if (!cleanItems.length) throw new Error("Sélectionnez au moins un panier ou un produit");
+      } else {
+        const totals = new Map(cleanItems.map((item) => [item.productId, Number(item.quantity)]));
+        for (const basket of basketSnapshots) if (basket.source === "file") for (const item of basket.items) totals.set(item.productId, (totals.get(item.productId) || 0) + item.quantity * basket.quantity);
+        cleanItems = [...totals].map(([productId, quantity]) => ({ productId, quantity: Math.round(quantity * 1000000) / 1000000 }));
       }
       const allocations = await getProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, inheritPrevious: true });
       const allowedProductIds = adminCreate ? cleanItems.map((item) => item.productId) : allocations.filter((item) => item.visible !== false).map((item) => item.productId);
-      if (!adminCreate) await validateProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, items: cleanItems });
+      if (!adminCreate) await validateProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, items: cleanItems.filter((item) => !String(item.productId).startsWith("file-item:")) });
       const order = await createOrder({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, harvestDay: delivery.harvestDay, items: cleanItems, comment: normalizeOrderComment(comment), basketSnapshots, allowedProductIds });
       const [email, adminEmail] = adminCreate && req.body.sendEmail !== true
         ? [{ sent: false, skipped: true }, { sent: false, skipped: true }]
@@ -162,7 +166,7 @@ export default async function handler(req, res) {
         await validateProductAllocations({
           partnerId: nextPartnerId,
           deliveryDate: previousOrder.deliveryDate,
-          items: cleanItems,
+          items: cleanItems.filter((item) => !String(item.productId).startsWith("file-item:")),
           excludeOrderId: orderId
         });
       }
@@ -271,12 +275,13 @@ async function buildBasketSnapshots(partner, selections) {
     const template = templateById.get(selection.basketId);
     if (!template) throw new Error("Panier introuvable ou indisponible");
     const items = template.items.map((item) => {
+      if (template.source === "file") return { ...item };
       const product = productById.get(item.productId);
       if (!product) throw new Error(`Produit du panier introuvable : ${item.productId}`);
       return { productId: product.id, productName: product.name, unit: product.unit, quantity: Number(item.quantity), unitPrice: Number(product.price || 0) };
     });
     return {
-      basketId: template.id, name: template.name, quantity: selection.quantity, items,
+      basketId: template.id, name: template.name, ...(template.source === "file" ? { source: "file" } : {}), quantity: selection.quantity, items,
       unitPrice: items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
     };
   });

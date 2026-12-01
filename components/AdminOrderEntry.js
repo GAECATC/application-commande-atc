@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+const { getBasketUnitPrice } = require("../lib/basket-pricing");
 const { getNextPartnerDelivery, getAdminDelivery } = require("../lib/schedule");
 const money = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
 const dateLabel = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
@@ -32,7 +33,7 @@ export default function AdminOrderEntry({ partners, baskets, password, onSaved }
   let delivery; let dateError = "";
   if (partnerId && deliveryDate) { try { delivery = getAdminDelivery(partnerId, deliveryDate); } catch (error) { dateError = error.message; } }
   const total = items.reduce((sum, item) => sum + item.quantity * Number(products.find((p) => p.id === item.productId)?.price || 0), 0)
-    + selected.reduce((sum, b) => sum + Number(basketQuantities[b.id]) * b.items.reduce((amount, item) => amount + item.quantity * Number(products.find((p) => p.id === item.productId)?.price || 0), 0), 0);
+    + selected.reduce((sum, b) => sum + Number(basketQuantities[b.id]) * getBasketUnitPrice(b, products), 0);
   async function submit(event) {
     event.preventDefault();
     if (busy || submitted || dateError || (!items.length && !selected.length)) return;
@@ -61,7 +62,7 @@ export default function AdminOrderEntry({ partners, baskets, password, onSaved }
       {availableBaskets.length > 0 && <fieldset className="admin-entry-box"><legend>Paniers</legend>{availableBaskets.map((b) => <label className="admin-order-line" key={b.id}><span>{b.name}<small>{b.items.map((item) => `${item.quantity} ${item.unit} ${item.productName}`).join(" · ")}</small></span><input aria-label={`Nombre de ${b.name}`} type="number" min="0" step="1" value={basketQuantities[b.id] || ""} onChange={(e) => setBasketQuantities((current) => ({ ...current, [b.id]: e.target.value }))} /></label>)}</fieldset>}
       {partner && <details className="admin-entry-box"><summary>Produits à l’unité</summary><input aria-label="Rechercher un produit" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher un produit" />{products.filter((p) => p.name.toLocaleLowerCase("fr").includes(search.toLocaleLowerCase("fr"))).map((p) => <label className="admin-order-line" key={p.id}><span>{p.name} · {money.format(Number(p.price || 0))} / {p.unit}</span><input aria-label={`Quantité de ${p.name}`} type="number" min="0" step={p.unit === "kg" ? "0.01" : "1"} value={quantities[p.id] || ""} onChange={(e) => setQuantities((current) => ({ ...current, [p.id]: e.target.value }))} /></label>)}</details>}
       {partner && <div className="admin-entry-box"><label>Commentaire<textarea maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} /></label><label className="toggle"><input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} />Envoyer la confirmation par mail</label></div>}
-      <div className="section-heading"><strong>Total estimé : {money.format(total)}</strong><button className="primary" type="submit" disabled={loading || !products.length || !partner || !delivery || Boolean(dateError) || (!items.length && !selected.length)}>{busy ? "Enregistrement…" : "Enregistrer la commande"}</button></div>
+      <div className="section-heading"><strong>Total estimé : {money.format(total)}</strong><button className="primary" type="submit" disabled={loading || (!products.length && !selected.length) || !partner || !delivery || Boolean(dateError) || (!items.length && !selected.length)}>{busy ? "Enregistrement…" : "Enregistrer la commande"}</button></div>
     </fieldset>
     {message && <p role="status">{message}</p>}
     {submitted && <button className="ghost" type="button" onClick={() => { setSubmitted(false); setMessage(""); }}>Nouvelle commande</button>}

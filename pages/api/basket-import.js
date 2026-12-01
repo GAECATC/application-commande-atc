@@ -1,6 +1,6 @@
 const { requireAdmin } = require("@/lib/auth");
-const { getPartners, getProducts, getBasketTemplates, upsertBasketTemplate } = require("@/lib/db");
-const { parseBasketCsv, resolveBasketImport, getUnresolvedImportProducts, normalizeUnit } = require("@/lib/basket-import");
+const { getPartners, getBasketTemplates, saveFileBasketTemplates } = require("@/lib/db");
+const { parseFileBasketCsv } = require("@/lib/basket-import");
 const { isBasketPartner } = require("@/lib/basket-clients");
 
 export default async function handler(req, res) {
@@ -8,31 +8,21 @@ export default async function handler(req, res) {
   if (!requireAdmin(req, res)) return;
   if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ error: "Méthode non autorisée" }); }
   try {
-    const { partnerId, csv, action, mappings = {} } = req.body || {};
+    const { partnerId, csv, action, expected = {} } = req.body || {};
     if (!["preview", "import"].includes(action) || typeof csv !== "string") throw new Error("Fichier CSV requis");
     const partner = (await getPartners()).find((p) => p.id === partnerId && p.active && isBasketPartner(p));
     if (!partner) throw new Error("Choisissez Panier étudiant ou Panier Saint-Genix");
-    const [products, existing] = await Promise.all([
-      getProducts({ includeHidden: true, priceListId: partner.priceListId }),
-      getBasketTemplates({ partnerId, includeInactive: true })
-    ]);
-    const rows = parseBasketCsv(csv);
-    const unresolved = getUnresolvedImportProducts(rows, products, mappings);
-    if (unresolved.length && action === "preview") return res.status(200).json({
-      unresolved,
-      products: products.map((p) => ({ id: p.id, name: p.name, unit: normalizeUnit(p.unit) })).sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    const existing = await getBasketTemplates({ partnerId, includeInactive: true });
+    const baskets = parseFileBasketCsv(csv).map((basket) => {
+      const old = existing.find((b) => b.source === "file" && b.sourceKey === basket.sourceKey);
+      if (existing.some((b) => b.id !== old?.id && b.name.trim().toLowerCase() === basket.name.toLowerCase())) throw new Error(`Panier déjà enregistré : ${basket.name}`);
+      return { ...basket, partnerId, ...(old ? { id: old.id, active: old.active, revision: old.revision } : {}), operation: old ? "update" : "create" };
     });
-    const baskets = resolveBasketImport(rows, products, existing, mappings);
-    if (action === "preview") return res.status(200).json({ baskets: baskets.map((b) => ({ ...b, items: b.items.map((item) => {
-      const p = products.find((p) => p.id === item.productId);
-      return { ...item, productName: p.name, unit: p.unit, unitPrice: Number(p.price || 0) };
-    }) })) });
-    const saved = [];
-    try {
-      for (const basket of baskets) saved.push(await upsertBasketTemplate({ ...basket, partnerId }));
-    } catch {
-      return res.status(500).json({ saved, error: `${saved.length} panier(s) enregistré(s). Import interrompu : actualisez la liste avant de reprendre.` });
-    }
+    const revisions = Object.fromEntries(baskets.map((b) => [b.sourceKey, Number(b.revision || 0)]));
+    if (action === "preview") return res.status(200).json({ baskets, expected: revisions });
+    if (!expected || typeof expected !== "object" || Array.isArray(expected)) throw new Error("Affichez l’aperçu avant d’enregistrer");
+    for (const [key, revision] of Object.entries(revisions)) if (expected[key] !== revision) throw new Error("Composition modifiée depuis l’aperçu. Rechargez l’aperçu avant d’enregistrer.");
+    const saved = await saveFileBasketTemplates({ partnerId, baskets, expected });
     return res.status(201).json({ saved });
   } catch (error) { return res.status(400).json({ error: error.message || "Import refusé" }); }
 }

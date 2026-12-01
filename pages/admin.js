@@ -4,6 +4,7 @@ const { isFreshProduce } = require("@/lib/product-seasons");
 import Link from "next/link";
 import OrderReplyHistory from "../components/OrderReplyHistory";
 import AdminOrderEntry from "../components/AdminOrderEntry";
+import FileBasketEditor from "../components/FileBasketEditor";
 import BasketCsvImport from "../components/BasketCsvImport";
 const { isBasketPartner } = require("../lib/basket-clients");
 import PartnerEmailsEditor from "../components/PartnerEmailsEditor";
@@ -83,6 +84,7 @@ export default function Admin() {
   const [partners, setPartners] = useState([]);
   const [baskets, setBaskets] = useState([]);
   const [openBasketId, setOpenBasketId] = useState(null);
+  const [fileBasketDraft, setFileBasketDraft] = useState(null);
   const [basketDraft, setBasketDraft] = useState(emptyBasket);
   const [savingBasket, setSavingBasket] = useState(false);
   const [basketCatalog, setBasketCatalog] = useState([]);
@@ -455,6 +457,8 @@ export default function Admin() {
   }
 
   function editBasket(basket) {
+    if (basket.source === "file") { setFileBasketDraft(basket); return; }
+    setFileBasketDraft(null);
     setBasketCategory("selectionnes");
     setBasketDraft({
       id: basket.id,
@@ -1527,6 +1531,7 @@ export default function Admin() {
           </button>
         </div>
         <BasketCsvImport partners={partners} password={password} onSaved={() => loadAdminData()} />
+        {fileBasketDraft && <FileBasketEditor key={fileBasketDraft.id} basket={fileBasketDraft} password={password} onSaved={() => loadAdminData()} onClose={() => setFileBasketDraft(null)} />}
         <div className="basket-admin-form">
           <label>Nom du panier<input value={basketDraft.name} onChange={(event) => setBasketDraft((current) => ({ ...current, name: event.target.value }))} placeholder="Ex. Panier tomate" /></label>
           <label>Client<select value={basketDraft.partnerId} onChange={(event) => { setBasketCategory("tous"); setBasketDraft({ ...emptyBasket, partnerId: event.target.value }); }}>

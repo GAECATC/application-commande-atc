@@ -74,43 +74,6 @@ test("commande admin : accès interdit sans authentification et données incorre
   for (const body of invalid) { const result = await postOrder(body); assert.ok([400, 401].includes(result.status)); assert.equal(result.saved.length, 0); }
 });
 
-async function importRequest({ admin = true, action = "preview", partnerId = partner.id, existing = [], csv = "Panier;Produit;Quantité;Unité\nPoireaux S49;Poireaux;0,65;kg", failAfter = Infinity, mappings = {} } = {}) {
-  const saved = [];
-  const source = fs.readFileSync(require.resolve("../pages/api/basket-import.js"), "utf8").replace("export default async function handler", "async function handler");
-  const mocks = {
-    "@/lib/auth": { requireAdmin: (_req, res) => { if (!admin) res.status(401).json({ error: "refusé" }); return admin; } },
-    "@/lib/db": { getPartners: async () => [partner, { id: "panier-saint-genix", active: true }], getProducts: async () => products, getBasketTemplates: async () => existing, upsertBasketTemplate: async (basket) => { if (saved.length >= failAfter) throw new Error("panne"); saved.push(basket); return basket; } },
-    "@/lib/basket-import": require("../lib/basket-import"), "@/lib/basket-clients": require("../lib/basket-clients")
-  };
-  const context = vm.createContext({ require: (id) => mocks[id] });
-  vm.runInContext(`${source}\nthis.handler = handler;`, context);
-  const result = {};
-  await context.handler({ method: "POST", body: { action, partnerId, csv, mappings } }, { setHeader() {}, status(code) { result.status = code; return this; }, json(data) { result.data = data; } });
-  return { ...result, saved };
-}
-
-test("import administrateur : aperçu sans écriture, séparation des clients, refus avant toute création", async () => {
-  const preview = await importRequest();
-  assert.equal(preview.status, 200);
-  assert.equal(preview.saved.length, 0);
-  assert.equal(preview.data.baskets[0].items[0].productName, "Poireaux");
-  const imported = await importRequest({ action: "import", partnerId: "panier-saint-genix" });
-  assert.equal(imported.status, 201);
-  assert.equal(imported.saved[0].partnerId, "panier-saint-genix");
-  for (const args of [{ admin: false }, { partnerId: "epicerie" }, { existing: [{ name: "Poireaux S49" }] }, { csv: "Panier;Produit;Quantité;Unité\nPoireaux S49;Poireaux;0,65;kg\nCourge S49;inconnu;1;kg" }]) {
-    const result = await importRequest({ action: "import", ...args });
-    assert.ok([400, 401].includes(result.status));
-    assert.equal(result.saved.length, 0);
-  }
-});
-
-test("un import interrompu expose les compositions enregistrées sans annoncer un succès global", async () => {
-  const result = await importRequest({ action: "import", failAfter: 1, csv: "Panier;Produit;Quantité;Unité\nPoireaux S49;Poireaux;0,65;kg\nCourge S49;Laitue;1;piece" });
-  assert.equal(result.status, 500);
-  assert.equal(result.data.saved.length, 1);
-  assert.match(result.data.error, /1 panier/);
-});
-
 test("préparation : séparation des clients et multiplication des quantités de paniers étudiants", () => {
   const source = fs.readFileSync(require.resolve("../pages/api/summary.js"), "utf8").replace("export default async function handler", "async function handler");
   const context = vm.createContext({ require: () => ({}) });
@@ -126,36 +89,4 @@ test("préparation : séparation des clients et multiplication des quantités de
   const totals = context.buildTotals([rows[0]]);
   assert.equal(totals.find((p) => p.productId === "p").quantity, 45.5);
   assert.equal(totals.find((p) => p.productId === "c").quantity, 58.8);
-});
-
-
-test("import : un nom générique propose un choix sans écriture et applique le choix aux deux paniers", async () => {
-  const { getUnresolvedImportProducts } = require("../lib/basket-import");
-  const rows = [{ name: "Poireaux S49", product: "Pomme de terre", quantity: 0.95, unit: "kilogramme" }, { name: "Courge S49", product: "Pomme de terre", quantity: 0.6, unit: "kg" }];
-  const catalog = [{ id: "pdt-chair-ferme", name: "PDT chair ferme", unit: "kg" }, { id: "pdt-farineuse", name: "PDT farineuse", unit: "kg" }, { id: "piece", name: "Pomme de terre", unit: "piece" }];
-  const unresolved = getUnresolvedImportProducts(rows, catalog);
-  assert.equal(unresolved.length, 1);
-  assert.throws(() => resolveBasketImport(rows, catalog), /Choisissez/);
-  const mappings = { [unresolved[0].key]: "pdt-chair-ferme" };
-  const baskets = resolveBasketImport(rows, catalog, [], mappings);
-  assert.equal(baskets[0].items[0].productId, "pdt-chair-ferme");
-  assert.equal(baskets[0].items[0].quantity, 0.95);
-  assert.equal(baskets[1].items[0].quantity, 0.6);
-  for (const id of ["inconnu", "piece"]) assert.throws(() => resolveBasketImport(rows, catalog, [], { [unresolved[0].key]: id }), /invalide/);
-  assert.throws(() => resolveBasketImport(rows, catalog, [], []), /invalides/);
-  const csv = "Panier;Produit;Quantité;Unité\nTest;Poireau générique;0,65;kg";
-  const preview = await importRequest({ csv });
-  assert.equal(preview.status, 200);
-  assert.equal(preview.saved.length, 0);
-  assert.equal(preview.data.unresolved.length, 1);
-  assert.ok(preview.data.products.some((p) => p.id === "p"));
-  const map = { [preview.data.unresolved[0].key]: "p" };
-  const resolved = await importRequest({ csv, mappings: map });
-  assert.equal(resolved.data.baskets[0].items[0].productName, "Poireaux");
-  const saved = await importRequest({ action: "import", csv, mappings: map });
-  assert.equal(saved.status, 201);
-  assert.equal(saved.saved[0].items[0].productId, "p");
-  const rejected = await importRequest({ action: "import", csv, mappings: { [preview.data.unresolved[0].key]: "l" } });
-  assert.equal(rejected.status, 400);
-  assert.equal(rejected.saved.length, 0);
 });

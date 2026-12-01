@@ -1,3 +1,9 @@
-﻿Panier;Produit;Quantité;Unité
-Étudiant - Poireaux S49;Poireaux;0,65;kg
-Étudiant - Poireaux S49;Carotte;0,36;kg
+﻿Référence;Panier;Produit;Quantité;Unité;Prix unitaire
+2026-S49-POIREAUX;2026-S49 Étudiant Poireaux;Pomme de terre;0,95;kg;2,2
+2026-S49-POIREAUX;2026-S49 Étudiant Poireaux;Poireaux;0,65;kg;3,6
+2026-S49-POIREAUX;2026-S49 Étudiant Poireaux;Carotte;0,36;kg;3,3
+2026-S49-POIREAUX;2026-S49 Étudiant Poireaux;Laitue;1;pièce;1,4
+2026-S49-COURGE;2026-S49 Étudiant Courge;Potimarron;1,2;kg;3,1
+2026-S49-COURGE;2026-S49 Étudiant Courge;Laitue;1;pièce;1,4
+2026-S49-COURGE;2026-S49 Étudiant Courge;Pomme de terre;0,6;kg;2,2
+2026-S49-COURGE;2026-S49 Étudiant Courge;Échalote;0,1;kg;6
