@@ -1,5 +1,5 @@
 const { cancelOrder, clearPreparationChecks, createOrder, getBasketTemplates, getOrders, getPartnerByCredentials, getPartners, getProductAllocations, getProducts, updateOrder, validateOrder, validateProductAllocations } = require("@/lib/db");
-const { getNextPartnerDelivery, getAdminDelivery } = require("@/lib/schedule");
+const { getNextPartnerDelivery, getAdminDelivery, getOrderPreparationDate } = require("@/lib/schedule");
 const { isAdmin } = require("@/lib/auth");
 const { classifyMailError, sendAdminOrderAlert, sendOrderConfirmation, sendOrderReply } = require("@/lib/mailer");
 const { MAX_ORDER_COMMENT_LENGTH, normalizeOrderComment } = require("@/lib/order-comment");
@@ -238,8 +238,9 @@ export default async function handler(req, res) {
 
     try {
       const order = await validateOrder({ orderId, partnerId });
-      const remainingOrders = await getOrders({ deliveryDate: order.deliveryDate });
-      if (!remainingOrders.length) await clearPreparationChecks(order.deliveryDate);
+      const preparationDate = getOrderPreparationDate(order);
+      const remainingOrders = await getOrders();
+      if (!remainingOrders.some((remaining) => getOrderPreparationDate(remaining) === preparationDate)) await clearPreparationChecks(preparationDate);
       const partners = await getPartners();
       const partnerForEmail = partners.find((partner) => partner.id === partnerId);
       const email = await notifyOrder(partnerForEmail, order, "validated");

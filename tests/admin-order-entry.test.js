@@ -76,7 +76,7 @@ test("commande admin : accès interdit sans authentification et données incorre
 
 test("préparation : séparation des clients et multiplication des quantités de paniers étudiants", () => {
   const source = fs.readFileSync(require.resolve("../pages/api/summary.js"), "utf8").replace("export default async function handler", "async function handler");
-  const context = vm.createContext({ require: () => ({}) });
+  const context = vm.createContext({ require: (id) => id === "@/lib/schedule" ? schedule : {} });
   vm.runInContext(`${source}\nthis.buildBasketTotals = buildBasketTotals; this.buildTotals = buildTotals;`, context);
   const rows = [
     { partnerId: partner.id, partnerName: "Panier étudiant", deliveryDate: "2026-12-03", items: [], baskets: [{ basketId: "poireaux", name: "Poireaux", quantity: 70, items: [{ productId: "p", productName: "Poireaux", unit: "kg", quantity: 0.65 }] }, { basketId: "courge", name: "Courge", quantity: 49, items: [{ productId: "c", productName: "Potimarron", unit: "kg", quantity: 1.2 }] }] },

@@ -1,5 +1,5 @@
 const { getBasketTemplates, getOrders, getPartners, getPreparationChecks, getProducts } = require("@/lib/db");
-const { getNextDelivery } = require("@/lib/schedule");
+const { getNextDelivery, getOrderPreparationDate } = require("@/lib/schedule");
 const { requireAdmin } = require("@/lib/auth");
 
 export default async function handler(req, res) {
@@ -38,6 +38,7 @@ export default async function handler(req, res) {
     const completedOrder = completeOrderFromBaskets({ ...order, baskets, partnerName: partnerById.get(order.partnerId) || order.partnerId });
     return {
       ...completedOrder,
+      preparationDate: getOrderPreparationDate(order),
       items: completedOrder.items.map((item) => ({
         ...item,
         originalProductName: item.productName,
@@ -45,20 +46,21 @@ export default async function handler(req, res) {
       }))
     };
   }));
-  const ordersByDeliveryDate = new Map();
+  const ordersByPreparationDate = new Map();
   for (const order of namedOrders) {
-    const group = ordersByDeliveryDate.get(order.deliveryDate) || [];
+    const group = ordersByPreparationDate.get(order.preparationDate) || [];
     group.push(order);
-    ordersByDeliveryDate.set(order.deliveryDate, group);
+    ordersByPreparationDate.set(order.preparationDate, group);
   }
-  const groups = await Promise.all(Array.from(ordersByDeliveryDate.entries())
+  const groups = await Promise.all(Array.from(ordersByPreparationDate.entries())
     .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-    .map(async ([groupDeliveryDate, groupOrders]) => ({
-      deliveryDate: groupDeliveryDate,
+    .map(async ([preparationDate, groupOrders]) => ({
+      preparationDate,
+      deliveryDates: [...new Set(groupOrders.map((order) => order.deliveryDate))].sort(),
       orders: groupOrders,
       totals: buildTotals(groupOrders),
       baskets: buildBasketTotals(groupOrders),
-      checkedKeys: await getPreparationChecks(groupDeliveryDate)
+      checkedKeys: await getPreparationChecks(preparationDate)
     })));
 
   return res.status(200).json({
@@ -187,14 +189,9 @@ function buildBasketTotals(orders) {
   const totals = new Map();
   for (const order of orders) {
     for (const basket of order.baskets || []) {
-      const key = `${order.partnerId}:${basket.basketId}`;
-      let preparationDate;
-      if (order.partnerId === "panier-etudiant") {
-        const date = new Date(`${order.deliveryDate}T12:00:00Z`);
-        date.setUTCDate(date.getUTCDate() - 1);
-        preparationDate = date.toISOString().slice(0, 10);
-      }
-      const current = totals.get(key) || { ...basket, quantity: 0, partnerId: order.partnerId, partnerName: order.partnerName, preparationDate };
+      const key = `${order.partnerId}:${basket.basketId}:${order.deliveryDate}`;
+      const preparationDate = getOrderPreparationDate(order);
+      const current = totals.get(key) || { ...basket, quantity: 0, partnerId: order.partnerId, partnerName: order.partnerName, preparationDate, deliveryDate: order.deliveryDate };
       current.quantity += Number(basket.quantity);
       totals.set(key, current);
     }

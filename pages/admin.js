@@ -339,7 +339,7 @@ export default function Admin() {
       setDirtyPartnerIds([]);
       setSummary(summaryData);
       setPreparationChecks(Object.fromEntries(summaryData.groups.flatMap((group) =>
-        (group.checkedKeys || []).map((itemKey) => [preparationStateKey(group.deliveryDate, itemKey), true])
+        (group.checkedKeys || []).map((itemKey) => [preparationStateKey(group.preparationDate, itemKey), true])
       )));
       try {
         const [basketRes, groupRes] = await Promise.all([
@@ -1003,7 +1003,7 @@ export default function Admin() {
   }
 
   function startMatrixEdit(deliverySummary, orderMatrix) {
-    setMatrixEditingDate(deliverySummary.deliveryDate);
+    setMatrixEditingDate(deliverySummary.preparationDate);
     setMatrixDraft(Object.fromEntries(orderMatrix.rows.flatMap((row) => orderMatrix.clients.map((client) => [
       matrixValueKey(row.id, client.id),
       row.quantities[client.id] ? String(row.quantities[client.id]) : ""
@@ -1044,8 +1044,8 @@ export default function Admin() {
     const failed = results.filter((result) => !result.ok);
     const savedClientIds = results.filter((result) => result.ok).map((result) => result.client.id);
     if (savedClientIds.length) {
-      setMatrixEmailDate(deliverySummary.deliveryDate);
-      setMatrixEmailTargetIds((current) => matrixEmailDate === deliverySummary.deliveryDate ? [...new Set([...current, ...savedClientIds])] : savedClientIds);
+      setMatrixEmailDate(deliverySummary.preparationDate);
+      setMatrixEmailTargetIds((current) => matrixEmailDate === deliverySummary.preparationDate ? [...new Set([...current, ...savedClientIds])] : savedClientIds);
       setMatrixPreviousOrders((current) => {
         const next = { ...current };
         for (const order of deliverySummary.orders) {
@@ -1097,8 +1097,8 @@ export default function Admin() {
   async function validateAllOrders(deliverySummary) {
     if (validatingDeliveryDate || matrixSaving || matrixEditingDate) return;
     const orders = deliverySummary.orders;
-    if (!orders.length || !window.confirm(`Valider les ${orders.length} commandes du ${formatDate(deliverySummary.deliveryDate)} et envoyer un mail à chaque client ?`)) return;
-    setValidatingDeliveryDate(deliverySummary.deliveryDate);
+    if (!orders.length || !window.confirm(`Valider les ${orders.length} commandes préparées le ${formatDate(deliverySummary.preparationDate)} et envoyer un mail à chaque client ?`)) return;
+    setValidatingDeliveryDate(deliverySummary.preparationDate);
     const results = [];
     for (let index = 0; index < orders.length; index += 3) {
       const batch = await Promise.all(orders.slice(index, index + 3).map(async (order) => {
@@ -1282,13 +1282,14 @@ export default function Admin() {
           const crateSummary = buildCrateSummary(deliverySummary.orders);
           const saladCrates = crateSummary.filter((row) => row.isSalad);
           const otherCrates = crateSummary.filter((row) => !row.isSalad);
-          const matrixEditing = matrixEditingDate === deliverySummary.deliveryDate;
+          const matrixEditing = matrixEditingDate === deliverySummary.preparationDate;
           return (
-          <section className="delivery-summary" key={deliverySummary.deliveryDate}>
+          <section className="delivery-summary" key={deliverySummary.preparationDate}>
         <div className="section-heading">
           <div>
             <p className="eyebrow">Récapitulatif des récoltes</p>
-            <h2>Total à préparer pour le {formatDate(deliverySummary.deliveryDate)}</h2>
+            <h2>Total à préparer pour le {formatDate(deliverySummary.preparationDate)}</h2>
+            {deliverySummary.deliveryDates?.some((date) => date !== deliverySummary.preparationDate) && <p>Livraison{deliverySummary.deliveryDates.length > 1 ? "s" : ""} : {deliverySummary.deliveryDates.map(formatDate).join(" ; ")}</p>}
           </div>
           <span className="badge">{deliverySummary.orders.length} commandes</span>
         </div>
@@ -1296,7 +1297,7 @@ export default function Admin() {
         <div className="harvest-total-list">
           {deliverySummary.totals.map((item) => (
             <div className="harvest-total-row" key={`${item.productId}-${item.unit}`}>
-              <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${item.productName}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.deliveryDate, `total:${item.productId}:${item.unit}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.deliveryDate, `total:${item.productId}:${item.unit}`, event.target.checked)} />
+              <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${item.productName}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `total:${item.productId}:${item.unit}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `total:${item.productId}:${item.unit}`, event.target.checked)} />
               <span>{item.productName}</span>
               <strong>{formatNumber(item.quantity)} {unitLabel(item.unit)}</strong>
             </div>
@@ -1307,7 +1308,7 @@ export default function Admin() {
           <h3>Caisses à prévoir</h3>
           {saladCrates.length > 0 && <div className="crate-salad-details">
             {saladCrates.map((row) => <div key={row.id}>
-              <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} en caisses ${row.type}s`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.deliveryDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.deliveryDate, `crate:${row.id}`, event.target.checked)} />
+              <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} en caisses ${row.type}s`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `crate:${row.id}`, event.target.checked)} />
               <strong>{row.name}</strong>
               <span>{row.fullCrates} caisse{row.fullCrates === 1 ? "" : "s"} {row.type}{row.fullCrates === 1 ? "" : "s"}{row.remainder > 0 ? ` + ${formatNumber(row.remainder)} laitue${row.remainder === 1 ? "" : "s"}` : ""}</span>
             </div>)}
@@ -1316,7 +1317,7 @@ export default function Admin() {
             <strong>Total des caisses de laitues à charger :</strong> {formatSaladCrateTotal(saladCrates)}
           </p>}
           <div className="crate-summary-list">{otherCrates.map((row) => <div key={row.id}>
-            <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.type === "plateau" ? "les plateaux" : "les caisses"} de ${row.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.deliveryDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.deliveryDate, `crate:${row.id}`, event.target.checked)} />
+            <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.type === "plateau" ? "les plateaux" : "les caisses"} de ${row.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `crate:${row.id}`, event.target.checked)} />
             <strong>{row.name}</strong>
             <span>{formatCrateCount(row)} <small>({formatNumber(row.capacity)} kg/{row.type === "plateau" ? "plateau" : "caisse"})</small></span>
           </div>)}</div>
@@ -1326,12 +1327,12 @@ export default function Admin() {
           <div className="matrix-heading"><h3>Quantités par client</h3><div className="actions no-print">{matrixEditing ? <><button className="primary" type="button" disabled={matrixSaving} onClick={() => saveMatrixEdit(deliverySummary, orderMatrix)}>{matrixSaving ? "Enregistrement…" : "Enregistrer les modifications"}</button><button className="ghost" type="button" disabled={matrixSaving} onClick={() => { setMatrixEditingDate(""); setMatrixDraft({}); }}>Annuler</button></> : <>
             <button className="ghost matrix-edit-button" type="button" disabled={Boolean(validatingDeliveryDate)} onClick={() => startMatrixEdit(deliverySummary, orderMatrix)}>Modifier le tableau</button>
             <button className="ghost" type="button" disabled={Boolean(validatingDeliveryDate)} onClick={() => {
-              if (matrixEmailDate === deliverySummary.deliveryDate) setMatrixEmailDate("");
-              else { setMatrixEmailDate(deliverySummary.deliveryDate); setMatrixEmailTargetIds([]); }
-            }}>{matrixEmailDate === deliverySummary.deliveryDate ? "Masquer les destinataires" : "Envoyer les modifications"}</button>
-            <button className="primary" type="button" disabled={Boolean(validatingDeliveryDate || matrixEditingDate)} onClick={() => validateAllOrders(deliverySummary)}>{validatingDeliveryDate === deliverySummary.deliveryDate ? "Validation en cours…" : "Valider toutes les commandes et envoyer les mails"}</button>
+              if (matrixEmailDate === deliverySummary.preparationDate) setMatrixEmailDate("");
+              else { setMatrixEmailDate(deliverySummary.preparationDate); setMatrixEmailTargetIds([]); }
+            }}>{matrixEmailDate === deliverySummary.preparationDate ? "Masquer les destinataires" : "Envoyer les modifications"}</button>
+            <button className="primary" type="button" disabled={Boolean(validatingDeliveryDate || matrixEditingDate)} onClick={() => validateAllOrders(deliverySummary)}>{validatingDeliveryDate === deliverySummary.preparationDate ? "Validation en cours…" : "Valider toutes les commandes et envoyer les mails"}</button>
           </>}</div></div>
-          {matrixEmailDate === deliverySummary.deliveryDate && !matrixEditing && <div className="matrix-email-picker no-print">
+          {matrixEmailDate === deliverySummary.preparationDate && !matrixEditing && <div className="matrix-email-picker no-print">
             <strong>Clients à prévenir</strong>
             <p>Seuls les clients cochés recevront le récapitulatif actuel de leur commande.</p>
             <div className="matrix-email-clients">{orderMatrix.clients.map((client) => <label key={client.id}><input type="checkbox" checked={matrixEmailTargetIds.includes(client.id)} onChange={(event) => setMatrixEmailTargetIds((current) => event.target.checked ? [...current, client.id] : current.filter((id) => id !== client.id))} />{client.name}</label>)}</div>
@@ -1344,7 +1345,7 @@ export default function Admin() {
                 <th scope="row">{row.name}</th>
                 {orderMatrix.clients.map((client) => {
                   const quantity = matrixEditing ? Number(matrixDraft[matrixValueKey(row.id, client.id)] || 0) : Number(row.quantities[client.id] || 0);
-                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>{matrixEditing || quantity > 0 ? <label className="matrix-check-cell"><input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.deliveryDate, `client:${row.id}:${client.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.deliveryDate, `client:${row.id}:${client.id}`, event.target.checked)} />{matrixEditing ? <span className="matrix-quantity-editor"><input type="number" min="0" step={row.unit === "kg" ? "0.1" : "1"} value={matrixDraft[matrixValueKey(row.id, client.id)] || ""} onChange={(event) => setMatrixDraft((current) => ({ ...current, [matrixValueKey(row.id, client.id)]: event.target.value }))} /><small>{unitLabel(row.unit)}</small></span> : <span>{formatNumber(quantity)} {unitLabel(row.unit)}</span>}</label> : "—"}</td>;
+                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>{matrixEditing || quantity > 0 ? <label className="matrix-check-cell"><input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `client:${row.id}:${client.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `client:${row.id}:${client.id}`, event.target.checked)} />{matrixEditing ? <span className="matrix-quantity-editor"><input type="number" min="0" step={row.unit === "kg" ? "0.1" : "1"} value={matrixDraft[matrixValueKey(row.id, client.id)] || ""} onChange={(event) => setMatrixDraft((current) => ({ ...current, [matrixValueKey(row.id, client.id)]: event.target.value }))} /><small>{unitLabel(row.unit)}</small></span> : <span>{formatNumber(quantity)} {unitLabel(row.unit)}</span>}</label> : "—"}</td>;
                 })}
               </tr>)}</tbody>
             </table>
@@ -1354,7 +1355,7 @@ export default function Admin() {
         {deliverySummary.baskets?.length > 0 && <div className="harvest-baskets">
           <h3>Paniers à préparer</h3>
           <div className="harvest-basket-grid">
-            {deliverySummary.baskets.map((basket) => <article className="harvest-basket-card" key={`${basket.partnerId || ""}:${basket.basketId}`}>
+            {deliverySummary.baskets.map((basket) => <article className="harvest-basket-card" key={`${basket.partnerId || ""}:${basket.basketId}:${basket.deliveryDate || ""}`}>
               <header><strong>{basket.name}</strong><span>{formatNumber(basket.quantity)} panier{Number(basket.quantity) > 1 ? "s" : ""}</span></header>
               {basket.partnerName && <p>{basket.partnerName}{basket.preparationDate ? ` · Préparation le ${new Date(`${basket.preparationDate}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" })}` : ""}</p>}
               <div className="basket-detail-table">
@@ -1375,6 +1376,7 @@ export default function Admin() {
             <article className="order-card" key={order.id}>
               <div>
                 <strong>{order.partnerName}</strong>
+                {order.deliveryDate !== deliverySummary.preparationDate && <small>Livraison le {formatDate(order.deliveryDate)}</small>}
                 <span>{new Date(order.createdAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris" })}</span>
               </div>
               <ul>

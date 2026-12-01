@@ -27,3 +27,7 @@ Le script sauvegarde basket_templates, basket_template_items, orders et order_it
 Pour revenir en arrière tant qu’aucune composition n’a été importée : scripts/migrate-file-baskets.js --rollback-empty, puis retour au code précédent. Le script effectue une nouvelle sauvegarde et refuse si des compositions importées existent. Si l’import a déjà été utilisé, conserver les colonnes et demander une analyse de la sauvegarde : ne pas supprimer les compositions ou restaurer une sauvegarde par-dessus les commandes récentes. Suspendre les modifications de paniers pendant l’installation et un éventuel retour arrière.
 
 Pas de dépendance ajoutée. Formats actuels de téléversement : CSV ; le fichier ODS de planning doit être exporté en CSV avec les prix unitaires.
+
+## Récolte et préparation des étudiants
+
+Les commandes étudiantes livrées un jeudi figurent dans les totaux de récolte, les caisses et le tableau clients du mercredi précédent. La date de livraison enregistrée reste le jeudi, y compris pour les commandes déjà existantes. Les autres clients, notamment Saint-Genix le vendredi, conservent leur regroupement habituel. Chaque commande n’entre que dans un seul groupe de préparation. Les cases à cocher sont associées à cette date de préparation ; elles ne sont effacées à la validation que lorsqu’aucune commande active de ce groupe ne reste.
