@@ -33,6 +33,7 @@ test("le récapitulatif compte les étudiants une seule fois le mercredi, avec l
   const checklistDates = []; const readArguments = [];
   const before = JSON.stringify(orders);
   const run = handler("../pages/api/summary.js", {
+    "@/lib/preparation-products": require("../lib/preparation-products"),
     "@/lib/db": { getOrders: async (args) => { readArguments.push(args); return orders; }, getPartners: async () => partners, getProducts: async () => [], getBasketTemplates: async () => [], getPreparationChecks: async (date) => { checklistDates.push(date); return [`checked:${date}`]; } },
     "@/lib/crate-summary": require("../lib/crate-summary"), "@/lib/basket-clients": require("../lib/basket-clients"),
     "@/lib/schedule": schedule, "@/lib/auth": { requireAdmin: () => true }

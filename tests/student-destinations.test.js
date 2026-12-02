@@ -47,6 +47,7 @@ test("les mêmes paniers commandés pour Chambéry et La Motte conservent deux d
     assert.equal(result.data.order.items[0].quantity, i ? 8 : 14);
   }
   const summary = handler("../pages/api/summary.js", {
+    "@/lib/preparation-products": require("../lib/preparation-products"),
     "@/lib/db": { getOrders: async () => saved, getPartners: async () => partners, getProducts: async () => [], getPreparationChecks: async () => [] },
     "@/lib/auth": { requireAdmin: () => true }, "@/lib/schedule": schedule, "@/lib/crate-summary": require("../lib/crate-summary")
   });

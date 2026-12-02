@@ -16,6 +16,7 @@ async function productsRequest({ admin = true, query = {}, code = "ok" } = {}) {
   const calls = [];
   const partner = { id: "marche", active: true, priceListId: "marches" };
   const mocks = {
+    "@/lib/preparation-products": require("../lib/preparation-products"),
     "@/lib/auth": { isAdmin: () => admin, requireAdmin: (_req, res) => { if (!admin) res.status(401).json({ error: "refusé" }); return admin; } },
     "@/lib/schedule": { getNextPartnerDelivery: () => ({ deliveryDate: "2026-12-03" }), getAdminDelivery: (id, date) => schedule.getAdminDelivery(id, date, new Date("2026-12-02T10:00:00Z")) },
     "@/lib/availability-products": require("../lib/availability-products"),

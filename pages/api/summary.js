@@ -2,6 +2,7 @@ const { buildCrateSummary } = require("@/lib/crate-summary");
 const { getBasketTemplates, getOrders, getPartners, getPreparationChecks, getProducts } = require("@/lib/db");
 const { getNextDelivery, getOrderPreparationDate } = require("@/lib/schedule");
 const { requireAdmin } = require("@/lib/auth");
+const { groupPreparationTotals, normalizePreparationName } = require("@/lib/preparation-products");
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
@@ -110,12 +111,11 @@ function buildTotals(orders) {
       totals.set(key, current);
     }
   }
-  return Array.from(totals.values())
-    .sort((a, b) => a.category.localeCompare(b.category) || a.productName.localeCompare(b.productName));
+  return groupPreparationTotals(Array.from(totals.values()));
 }
 
 function normalizeName(value) {
-  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("fr");
+  return normalizePreparationName(value);
 }
 
 function enrichBasketProductIds(baskets, catalog) {

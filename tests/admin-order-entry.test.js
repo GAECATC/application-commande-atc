@@ -77,7 +77,7 @@ test("commande admin : accès interdit sans authentification et données incorre
 
 test("préparation : séparation des clients et multiplication des quantités de paniers étudiants", () => {
   const source = fs.readFileSync(require.resolve("../pages/api/summary.js"), "utf8").replace("export default async function handler", "async function handler");
-  const context = vm.createContext({ require: (id) => id === "@/lib/schedule" ? schedule : {} });
+  const context = vm.createContext({ require: (id) => id === "@/lib/schedule" ? schedule : id === "@/lib/preparation-products" ? require("../lib/preparation-products") : {} });
   vm.runInContext(`${source}\nthis.buildBasketTotals = buildBasketTotals; this.buildTotals = buildTotals;`, context);
   const rows = [
     { partnerId: partner.id, partnerName: "Panier étudiant", deliveryDate: "2026-12-03", items: [], baskets: [{ basketId: "poireaux", name: "Poireaux", quantity: 70, items: [{ productId: "p", productName: "Poireaux", unit: "kg", quantity: 0.65 }] }, { basketId: "courge", name: "Courge", quantity: 49, items: [{ productId: "c", productName: "Potimarron", unit: "kg", quantity: 1.2 }] }] },
@@ -88,7 +88,7 @@ test("préparation : séparation des clients et multiplication des quantités de
   assert.equal(baskets.find((b) => b.partnerName === "Panier étudiant").preparationDate, "2026-12-02");
   assert.equal(baskets.find((b) => b.partnerName === "Panier Saint-Genix").quantity, 10);
   const totals = context.buildTotals([rows[0]]);
-  assert.equal(totals.find((p) => p.productId === "p").quantity, 45.5);
+  assert.equal(totals.find((p) => p.productName === "Poireaux").quantity, 45.5);
   assert.equal(totals.find((p) => p.productId === "c").quantity, 58.8);
 });
 

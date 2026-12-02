@@ -659,6 +659,16 @@ form {
 
 .harvest-total-row strong { white-space: nowrap; }
 
+/* Noms lisibles et homogènes, sans réécrire les commandes ou le catalogue. */
+.product-name-field input,
+.harvest-total-row > span,
+.client-order-matrix tbody th,
+.availability-row > span > strong {
+  text-transform: uppercase;
+}
+
+.product-unit-hint { display: block; margin-top: 3px; font-size: 0.75rem; font-weight: 700; }
+
 .client-order-matrix-section { margin: 22px 0; }
 .client-order-matrix-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 .client-order-matrix { width: 100%; border-collapse: collapse; font-size: .9rem; }

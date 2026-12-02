@@ -11,6 +11,7 @@ const { parseEmailList } = require("@/lib/partner-emails");
 import Image from "next/image";
 const { buildCrateSummary, countSaladCratesByType, formatCrateCount } = require("@/lib/crate-summary");
 const { canSaveCatalog, isCompleteAdminSnapshot } = require("@/lib/admin-catalog-safety");
+const { buildOrderMatrix, buildMatrixOrderItems, matrixQuantityIsEditable } = require("@/lib/preparation-products");
 
 const currency = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
 async function readCatalogResponse(response) {
@@ -27,38 +28,6 @@ function catalogFailureMessage(error) {
 const emptyPartner = { id: "", name: "", code: "", email: "", active: true, priceListId: "" };
 const emptyProduct = { name: "", category: PRODUCT_CATEGORIES[0], unit: "kg", price: 0, stock: 0, active: true, sortOrder: 100 };
 const emptyClientGroup = { id: "", name: "", memberIds: [] };
-
-function buildOrderMatrix(orders) {
-  const clients = [];
-  const clientsById = new Map();
-  const rowsByProduct = new Map();
-
-  for (const order of orders) {
-    const clientId = order.partnerId || order.partnerName;
-    if (!clientsById.has(clientId)) {
-      const client = { id: clientId, name: order.partnerName };
-      clientsById.set(clientId, client);
-      clients.push(client);
-    }
-    for (const item of order.items) {
-      const rowId = `${item.productId || item.productName}-${item.unit}`;
-      const row = rowsByProduct.get(rowId) || {
-        id: rowId,
-        productId: item.productId,
-        name: item.productName,
-        unit: item.unit,
-        quantities: {}
-      };
-      row.quantities[clientId] = (row.quantities[clientId] || 0) + Number(item.quantity || 0);
-      rowsByProduct.set(rowId, row);
-    }
-  }
-
-  return {
-    clients: clients.sort((clientA, clientB) => clientA.name.localeCompare(clientB.name, "fr", { sensitivity: "base", numeric: true })),
-    rows: Array.from(rowsByProduct.values()).sort((itemA, itemB) => itemA.name.localeCompare(itemB.name, "fr", { sensitivity: "base", numeric: true }))
-  };
-}
 
 function clientColumnStyle(clientId) {
   let hash = 0;
@@ -1025,11 +994,8 @@ export default function Admin() {
     const results = await Promise.all(changedClients.map(async (client) => {
       const clientOrders = deliverySummary.orders.filter((order) => order.partnerId === client.id);
       if (clientOrders.length !== 1) return { client, ok: false, error: `${clientOrders.length} commandes actives trouvées` };
-      const items = orderMatrix.rows.map((row) => ({
-        productId: row.productId,
-        quantity: Number(matrixDraft[matrixValueKey(row.id, client.id)] || 0)
-      })).filter((item) => item.quantity > 0);
       try {
+        const items = buildMatrixOrderItems(orderMatrix.rows, client.id, matrixDraft);
         const response = await fetch("/api/orders", { method: "PUT", headers, body: JSON.stringify({ orderId: clientOrders[0].id, partnerId: client.id, items, sendEmail: false }) });
         const data = await response.json().catch(() => ({}));
         return { client, ok: response.ok, error: data.error };
@@ -1346,7 +1312,7 @@ export default function Admin() {
                 <th scope="row">{row.name}</th>
                 {orderMatrix.clients.map((client) => {
                   const quantity = matrixEditing ? Number(matrixDraft[matrixValueKey(row.id, client.id)] || 0) : Number(row.quantities[client.id] || 0);
-                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>{matrixEditing || quantity > 0 ? <label className="matrix-check-cell"><input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `client:${row.id}:${client.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `client:${row.id}:${client.id}`, event.target.checked)} />{matrixEditing ? <span className="matrix-quantity-editor"><input type="number" min="0" step={row.unit === "kg" ? "0.1" : "1"} value={matrixDraft[matrixValueKey(row.id, client.id)] || ""} onChange={(event) => setMatrixDraft((current) => ({ ...current, [matrixValueKey(row.id, client.id)]: event.target.value }))} /><small>{unitLabel(row.unit)}</small></span> : <span>{formatNumber(quantity)} {unitLabel(row.unit)}</span>}</label> : "—"}</td>;
+                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>{matrixEditing || quantity > 0 ? <label className="matrix-check-cell"><input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `client:${row.checkIds[client.id] || row.id}:${client.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `client:${row.checkIds[client.id] || row.id}:${client.id}`, event.target.checked)} />{matrixEditing ? <span className="matrix-quantity-editor"><input type="number" min="0" disabled={!matrixQuantityIsEditable(row, client.id)} title={matrixQuantityIsEditable(row, client.id) ? undefined : "Plusieurs lignes regroupées : modifier depuis le détail de la commande"} step={row.unit === "kg" ? "0.1" : "1"} value={matrixDraft[matrixValueKey(row.id, client.id)] || ""} onChange={(event) => setMatrixDraft((current) => ({ ...current, [matrixValueKey(row.id, client.id)]: event.target.value }))} /><small>{unitLabel(row.unit)}</small></span> : <span>{formatNumber(quantity)} {unitLabel(row.unit)}</span>}</label> : "—"}</td>;
                 })}
               </tr>)}</tbody>
             </table>
@@ -1973,6 +1939,7 @@ function ProductForm({ value, categories, onChange, onSubmit, onToggleListed, up
       <label className="product-field product-name-field">
         <span>Produit</span>
         <input disabled={disabled} value={value.name} onChange={(event) => patch("name", event.target.value)} placeholder="Nom" />
+        {value.name.trim().toLocaleLowerCase("fr") === "laitue" && <small className="product-unit-hint">{value.unit === "kg" ? "AU KG" : "À LA PIÈCE"}</small>}
       </label>
       <label className="product-field product-category-field">
         <span>Catégorie</span>

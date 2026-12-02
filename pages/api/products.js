@@ -2,6 +2,7 @@ const { deleteProduct, deleteProductPrice, getAvailabilityMessage, getOrders, ge
 const { isAdmin, requireAdmin } = require("@/lib/auth");
 const { getNextPartnerDelivery, getAdminDelivery } = require("@/lib/schedule");
 const { isProductVisibleInAvailability } = require("@/lib/availability-products");
+const { preparationProductKey } = require("@/lib/preparation-products");
 
 function slugify(value) {
   return String(value)
@@ -93,6 +94,9 @@ export default async function handler(req, res) {
     else if (!product.priceListId && Object.hasOwn(product, "active")) payload.active = Boolean(product.active);
 
     try {
+      const catalog = await getProducts({ includeHidden: true });
+      const duplicate = catalog.find((item) => (!product.id && item.id === id) || (item.id !== id && preparationProductKey(item) === preparationProductKey(payload)));
+      if (duplicate) return res.status(409).json({ error: `« ${duplicate.name} » existe déjà. Utilisez cette référence dans la grille souhaitée.`, code: "DUPLICATE_PRODUCT", existingProductId: duplicate.id });
       const saved = await upsertProduct(payload);
       if (product.priceListId) {
         // Enregistrer aussi le tarif d'un produit hors grille, sans le rendre visible.
