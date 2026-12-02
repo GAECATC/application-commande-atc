@@ -11,7 +11,7 @@ paires sont donc prévues dans le plan.
 | Produit | Identifiant conservé | Ancien doublon |
 | --- | --- | --- |
 | Chicorée trévise | chicoree-de-trevise-kg | chicoree-trevise-kg |
-| Mâche | mache-mesclun-kg | mache-kg |
+| Mâche | mache-mesclum-kg | mache-kg |
 | Poireaux | poireau-kg | poireaux-kg |
 | Mesclun | mesclum | mesclum-kg |
 | Chou chinois | chou-chinois-pak-choi-kg | choux-chinois-kg |

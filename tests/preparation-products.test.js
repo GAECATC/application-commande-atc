@@ -64,8 +64,8 @@ test("paniers : ne pas rajouter une quantité déjà présente sous une variante
 });
 
 test("les coches des produits fusionnés restent stables après transfert des anciens identifiants", () => {
-  const before = [{ ...orders[0], items: [line("mache-kg", "Mâche", 2, 3), line("mache-mesclun-kg", "mache", 3, 4)] }];
-  const after = [{ ...before[0], items: before[0].items.map((item) => ({ ...item, productId: "mache-mesclun-kg", productName: "Mâche" })) }];
+  const before = [{ ...orders[0], items: [line("mache-kg", "Mâche", 2, 3), line("mache-mesclum-kg", "mache", 3, 4)] }];
+  const after = [{ ...before[0], items: before[0].items.map((item) => ({ ...item, productId: "mache-mesclum-kg", productName: "Mâche" })) }];
   assert.equal(preparation.groupPreparationTotals(before[0].items)[0].productId, preparation.groupPreparationTotals(after[0].items)[0].productId);
   const first = preparation.buildOrderMatrix(before).rows[0];
   const second = preparation.buildOrderMatrix(after).rows[0];

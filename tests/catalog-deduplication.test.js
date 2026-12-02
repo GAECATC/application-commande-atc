@@ -4,6 +4,16 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { planCatalogDeduplication, VERIFIED_MERGES } = require("../lib/catalog-deduplication");
 const merge = VERIFIED_MERGES[0];
+
+test("la référence de mâche conservée est l'identifiant historique réel du catalogue", () => {
+  const seed = JSON.parse(fs.readFileSync(require.resolve("../data/seed.json"), "utf8"));
+  const historical = seed.products.find((product) => product.name === "mache/mesclum");
+  assert.ok(historical);
+  const planned = VERIFIED_MERGES.find((item) => item.name === "Mâche");
+  assert.equal(planned.keep, historical.id);
+  assert.equal(historical.unit, "kg");
+});
+
 const snapshot = () => ({
   products: [{ id: merge.keep, name: "chicorée trévise", unit: "kg", category: "Légumes feuilles", stock: "0.00", active: 0 }, { id: merge.remove, name: "Chicorée trévise", unit: "kg", category: "Légumes feuilles", stock: "0.00", active: 1 }],
   product_prices: [{ product_id: merge.keep, price_list_id: "mercuriale", price: "3.3500", listed: 1 }, { product_id: merge.keep, price_list_id: "epicerie", price: "0.0000", listed: 0 }, { product_id: merge.remove, price_list_id: "epicerie", price: "3.6784", listed: 1 }],
