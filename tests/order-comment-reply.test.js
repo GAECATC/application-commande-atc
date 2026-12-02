@@ -25,6 +25,7 @@ async function requestReply({ admin = true, body = {}, mailResult = { sent: true
   const mocks = {
     "@/lib/db": { getOrders: async ({ partnerId }) => orders.filter((item) => item.partnerId === partnerId), getPartners: async () => [partner], createOrderReply: async () => {}, updateOrderReplyStatus: async () => {} },
     "@/lib/auth": { isAdmin: () => admin },
+    "@/lib/basket-clients": require("../lib/basket-clients"),
     "@/lib/schedule": {},
     "@/lib/mailer": { classifyMailError: () => "smtp-timeout", sendOrderReply: async (args) => { if (mailError) throw mailError; sent.push(args); return mailResult; } },
     "@/lib/order-comment": require("../lib/order-comment"),

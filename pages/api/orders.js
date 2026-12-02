@@ -1,3 +1,4 @@
+const { getBasketPartnerIds, isBasketForPartner } = require("@/lib/basket-clients");
 const { cancelOrder, clearPreparationChecks, createOrder, getBasketTemplates, getOrders, getPartnerByCredentials, getPartners, getProductAllocations, getProducts, updateOrder, validateOrder, validateProductAllocations } = require("@/lib/db");
 const { getNextPartnerDelivery, getAdminDelivery, getOrderPreparationDate } = require("@/lib/schedule");
 const { isAdmin } = require("@/lib/auth");
@@ -268,7 +269,7 @@ async function buildBasketSnapshots(partner, selections) {
     .filter((selection) => selection.basketId && selection.quantity > 0);
   if (!requested.length) return [];
   const [templates, products] = await Promise.all([
-    getBasketTemplates({ partnerId: partner.id }),
+    Promise.all(getBasketPartnerIds(partner.id).map((partnerId) => getBasketTemplates({ partnerId }))).then((lists) => lists.flat().filter((basket) => isBasketForPartner(basket, partner.id) && basket.active !== false)),
     getProducts({ includeHidden: true, priceListId: partner.priceListId })
   ]);
   const templateById = new Map(templates.map((template) => [template.id, template]));

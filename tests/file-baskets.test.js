@@ -118,6 +118,7 @@ test("API commande : prix et noms du fichier sans catalogue ; les quantités env
   const mocks = {
     "@/lib/db": { getPartners: async () => [partner], getProducts: async () => [], getBasketTemplates: async () => templates, getProductAllocations: async () => [], createOrder: db.createOrder },
     "@/lib/auth": { isAdmin: () => true },
+    "@/lib/basket-clients": require("../lib/basket-clients"),
     "@/lib/schedule": { getAdminDelivery: (id, date) => schedule.getAdminDelivery(id, date, new Date("2026-12-01T10:00:00Z")) },
     "@/lib/mailer": { classifyMailError: () => "smtp" }, "@/lib/order-comment": require("../lib/order-comment"), "@/lib/order-email-policy": require("../lib/order-email-policy"), "@/lib/order-reply-history": {}
   };

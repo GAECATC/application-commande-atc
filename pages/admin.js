@@ -5,7 +5,7 @@ import OrderReplyHistory from "../components/OrderReplyHistory";
 import AdminOrderEntry from "../components/AdminOrderEntry";
 import BasketComposer from "../components/BasketComposer";
 const { normalizeBasketSearch } = require("../lib/basket-search");
-const { isBasketPartner } = require("../lib/basket-clients");
+const { isBasketPartner, isBasketForPartner } = require("../lib/basket-clients");
 import PartnerEmailsEditor from "../components/PartnerEmailsEditor";
 const { parseEmailList } = require("@/lib/partner-emails");
 import Image from "next/image";
@@ -224,7 +224,7 @@ export default function Admin() {
     ? catalogCategory
     : (catalogGroups[0]?.[0] || "");
   const visibleBaskets = useMemo(() => baskets.filter((basket) =>
-    (!basketLibraryClient || basket.partnerId === basketLibraryClient) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
+    (!basketLibraryClient || isBasketForPartner(basket, basketLibraryClient)) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
   ), [baskets, basketLibraryClient, basketLibrarySearch]);
 
   useEffect(() => {
@@ -1355,8 +1355,10 @@ export default function Admin() {
 
         {deliverySummary.baskets?.length > 0 && <div className="harvest-baskets">
           <h3>Paniers à préparer</h3>
+          {[...new Map(deliverySummary.baskets.map((basket) => [basket.partnerId, basket.partnerName || basket.partnerId])).entries()].map(([partnerId, partnerName]) => <section className="basket-preparation-client" key={partnerId}>
+          <h4>{partnerName}</h4>
           <div className="harvest-basket-grid">
-            {deliverySummary.baskets.map((basket) => <article className="harvest-basket-card" key={`${basket.partnerId || ""}:${basket.basketId}:${basket.deliveryDate || ""}`}>
+            {deliverySummary.baskets.filter((basket) => basket.partnerId === partnerId).map((basket) => <article className="harvest-basket-card" key={`${basket.partnerId || ""}:${basket.basketId}:${basket.deliveryDate || ""}`}>
               <header><strong>{basket.name}</strong><span>{formatNumber(basket.quantity)} panier{Number(basket.quantity) > 1 ? "s" : ""}</span></header>
               {basket.partnerName && <p>{basket.partnerName}{basket.preparationDate ? ` · Préparation le ${new Date(`${basket.preparationDate}T12:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" })}` : ""}</p>}
               <div className="basket-detail-table">
@@ -1368,6 +1370,7 @@ export default function Admin() {
               </div>
             </article>)}
           </div>
+          </section>)}
         </div>}
 
         <div className="order-management no-print">

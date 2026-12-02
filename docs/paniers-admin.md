@@ -4,7 +4,7 @@ L’onglet Paniers utilise maintenant un éditeur ligne par ligne. L’interface
 
 ## Composer
 
-Choisir Panier étudiant ou Panier Saint-Genix, nommer le panier, taper un produit, choisir une suggestion avec les flèches et Entrée ou la souris. Les recherches patate et salade proposent les références correspondantes du catalogue. Entrée passe à la quantité ; Entrée dans la quantité ajoute une nouvelle ligne. Les prix de la grille du client, montants de ligne et total sont affichés. Les lignes totalement vides ne sont pas enregistrées.
+Choisir le client étudiant concerné ou Panier Saint-Genix, nommer le panier, taper un produit, choisir une suggestion avec les flèches et Entrée ou la souris. Les recherches patate et salade proposent les références correspondantes du catalogue. Entrée passe à la quantité ; Entrée dans la quantité ajoute une nouvelle ligne. Les prix de la grille du client, montants de ligne et total sont affichés. Les lignes totalement vides ne sont pas enregistrées.
 
 Les paniers créés à partir du catalogue utilisent ses références et ses prix. Actualiser les tarifs recharge la grille. Les paniers déjà importés gardent leurs noms et tarifs enregistrés jusqu’à une correction explicite ; ils ne sont pas renommés ni rapprochés automatiquement. Pour ceux-ci, Actualiser les tarifs reprend seulement les références exactes et non ambiguës, en conservant les autres prix ; on peut aussi sélectionner explicitement un produit ou corriger son nom et son prix.
 
@@ -40,4 +40,10 @@ Les produits à l’unité du passage de commande viennent des mêmes disponibil
 
 Les caisses sont désormais calculées dans le récapitulatif côté serveur et transmises avec chaque groupe de préparation. L’interface montre la rubrique même lorsqu’aucun conditionnement n’est reconnu. Aucune règle CSS ne masque cette rubrique sur tablette ; une différence due à un ancien onglet ou à un cache navigateur reste à vérifier sur l’appareil concerné. Après déploiement, recharger entièrement la page sur chaque appareil.
 
-La séparation des étudiants Chambéry et La Motte-Servolex reste à traiter dans un second temps ; aucun compte ni découpage de palette n’est ajouté ici.
+## Destinations étudiantes
+
+Créer dans Clients deux comptes avec les identifiants exacts `panier-etudiant-chambery` et `panier-etudiant-la-motte-servolex`, avec la même grille tarifaire que le compte étudiant existant. Les noms affichés peuvent être Panier étudiant Chambéry et Panier étudiant La Motte-Servolex.
+
+Les trois comptes étudiants partagent les compositions actives : pas de nouvelle saisie ni duplication obligatoire des paniers existants. La modification d’une composition partagée s’applique aux futures commandes des deux destinations. Les commandes gardent le client choisi, leur livraison jeudi et leur préparation mercredi ; le récapitulatif affiche un bloc de paniers distinct par client pour les palettes et un total de récolte commun. Saint-Genix reste séparé.
+
+Aucun compte de production n’est créé automatiquement. Les anciennes commandes restent sous leur client d’origine : aucune répartition entre les deux destinations n’est devinée ou effectuée. Pas de migration supplémentaire.

@@ -34,7 +34,8 @@ test("le récapitulatif compte les étudiants une seule fois le mercredi, avec l
   const before = JSON.stringify(orders);
   const run = handler("../pages/api/summary.js", {
     "@/lib/db": { getOrders: async (args) => { readArguments.push(args); return orders; }, getPartners: async () => partners, getProducts: async () => [], getBasketTemplates: async () => [], getPreparationChecks: async (date) => { checklistDates.push(date); return [`checked:${date}`]; } },
-    "@/lib/crate-summary": require("../lib/crate-summary"), "@/lib/schedule": schedule, "@/lib/auth": { requireAdmin: () => true }
+    "@/lib/crate-summary": require("../lib/crate-summary"), "@/lib/basket-clients": require("../lib/basket-clients"),
+    "@/lib/schedule": schedule, "@/lib/auth": { requireAdmin: () => true }
   });
   const { result, res } = response();
   await run({ method: "GET", query: {} }, res);
@@ -67,6 +68,7 @@ async function validate(remaining) {
   const cleared = []; const emails = [];
   const run = handler("../pages/api/orders.js", {
     "@/lib/db": { validateOrder: async () => ({ ...student, status: "validated" }), getOrders: async () => remaining, clearPreparationChecks: async (date) => cleared.push(date), getPartners: async () => partners },
+    "@/lib/basket-clients": require("../lib/basket-clients"),
     "@/lib/schedule": schedule, "@/lib/auth": { isAdmin: () => true },
     "@/lib/mailer": { sendOrderConfirmation: async (args) => { emails.push(args); return { sent: true }; }, classifyMailError: () => "smtp" },
     "@/lib/order-comment": require("../lib/order-comment"), "@/lib/order-email-policy": require("../lib/order-email-policy"), "@/lib/order-reply-history": {}

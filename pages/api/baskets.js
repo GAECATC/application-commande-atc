@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { isBasketPartner } = require("@/lib/basket-clients");
+const { isBasketPartner, getBasketPartnerIds, isBasketForPartner } = require("@/lib/basket-clients");
 const {
   deleteBasketTemplate,
   getBasketTemplates,
@@ -35,7 +35,8 @@ export default async function handler(req, res) {
       }
       const partner = await getPartnerByCredentials(req.query.partnerId, req.headers["x-partner-code"] || req.query.code);
       if (!partner) return res.status(401).json({ error: "Connexion partenaire requise" });
-      const baskets = await getBasketTemplates({ partnerId: partner.id });
+      const lists = await Promise.all(getBasketPartnerIds(partner.id).map((partnerId) => getBasketTemplates({ partnerId })));
+      const baskets = [...new Map(lists.flat().filter((basket) => isBasketForPartner(basket, partner.id) && basket.active !== false).map((basket) => [basket.id, basket])).values()];
       const products = await getProducts({ includeHidden: true, priceListId: partner.priceListId });
       const productById = new Map(products.map((product) => [product.id, product]));
       return res.status(200).json({ baskets: baskets.map((basket) => ({

@@ -7,7 +7,7 @@ const { parseBasketCsv, resolveBasketImport } = require("../lib/basket-import");
 const now = new Date("2026-12-01T10:00:00Z");
 const products = [{ id: "p", name: "Poireaux", unit: "kg", price: 3.6 }, { id: "l", name: "Laitue", unit: "piece", price: 1.4 }];
 const partner = { id: "panier-etudiant", active: true, priceListId: "etudiant" };
-const template = { id: "b", name: "Poireaux S49", items: [{ productId: "p", quantity: 0.65 }, { productId: "l", quantity: 1 }] };
+const template = { id: "b", partnerId: partner.id, name: "Poireaux S49", items: [{ productId: "p", quantity: 0.65 }, { productId: "l", quantity: 1 }] };
 
 test("étudiants : livraison jeudi et préparation mercredi, y compris au changement de semaine", () => {
   for (const date of ["2026-12-01", "2026-12-02", "2026-12-04", "2026-12-07"]) {
@@ -43,6 +43,7 @@ async function postOrder(body, admin = true) {
   const mocks = {
     "@/lib/db": { getPartners: async () => [partner], getPartnerByCredentials: async (_id, code) => code === "valid" ? partner : null, getProducts: async () => products, getBasketTemplates: async ({ partnerId }) => partnerId === partner.id ? [template] : [], getProductAllocations: async () => [], validateProductAllocations: async () => { throw new Error("Disponibilité réservée au parcours client"); }, createOrder: async (order) => { saved.push(order); return { ...order, id: "order", status: "active" }; } },
     "@/lib/auth": { isAdmin: () => admin },
+    "@/lib/basket-clients": require("../lib/basket-clients"),
     "@/lib/schedule": { ...schedule, getAdminDelivery: (id, date) => schedule.getAdminDelivery(id, date, now), getNextPartnerDelivery: (id) => schedule.getNextPartnerDelivery(id, now) },
     "@/lib/mailer": { classifyMailError: () => "smtp", sendOrderConfirmation: async () => { mails++; return { sent: true }; }, sendAdminOrderAlert: async () => { mails++; return { sent: true }; } },
     "@/lib/order-comment": require("../lib/order-comment"), "@/lib/order-email-policy": require("../lib/order-email-policy"), "@/lib/order-reply-history": {}
