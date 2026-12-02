@@ -224,8 +224,8 @@ export default function Admin() {
     ? catalogCategory
     : (catalogGroups[0]?.[0] || "");
   const visibleBaskets = useMemo(() => baskets.filter((basket) =>
-    (!basketLibraryClient || isBasketForPartner(basket, basketLibraryClient)) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
-  ), [baskets, basketLibraryClient, basketLibrarySearch]);
+    (!basketLibraryClient || isBasketForPartner(basket, basketLibraryClient, partners)) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
+  ), [baskets, basketLibraryClient, basketLibrarySearch, partners]);
 
   useEffect(() => {
     const saved = localStorage.getItem("atc-admin-password");

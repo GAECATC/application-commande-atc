@@ -33,13 +33,13 @@ export default function AdminOrderEntry({ partners, baskets, password, onSaved }
       .catch((error) => { if (!controller.signal.aborted) { setMessage(error.message); setLoading(false); } });
     return () => controller.abort();
   }, [partner, password, deliveryDate]);
-  const availableBaskets = baskets.filter((b) => isBasketForPartner(b, partnerId) && b.active !== false);
+  const availableBaskets = baskets.filter((b) => isBasketForPartner(b, partner || partnerId, partners) && b.active !== false);
   const selected = availableBaskets.filter((b) => Number(basketQuantities[b.id]) > 0);
   const { items, unavailable } = getAvailableOrderItems(products, quantities);
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
   const shownProducts = products.filter((p) => (!category || p.category === category) && normalizeBasketSearch(p.name).includes(normalizeBasketSearch(search)));
   let delivery; let dateError = "";
-  if (partnerId && deliveryDate) { try { delivery = getAdminDelivery(partnerId, deliveryDate); } catch (error) { dateError = error.message; } }
+  if (partnerId && deliveryDate) { try { delivery = getAdminDelivery(partner || partnerId, deliveryDate); } catch (error) { dateError = error.message; } }
   const total = items.reduce((sum, item) => sum + item.quantity * Number(products.find((p) => p.id === item.productId)?.price || 0), 0)
     + selected.reduce((sum, b) => sum + Number(basketQuantities[b.id]) * getBasketUnitPrice(b, products), 0);
   async function submit(event) {
@@ -62,9 +62,9 @@ export default function AdminOrderEntry({ partners, baskets, password, onSaved }
     <h2>Passage de commande</h2>
     <fieldset disabled={busy || submitted} className="admin-order-fieldset">
       <div className="admin-entry-fields">
-        <label>Client<select required value={partnerId} onChange={(e) => { const id = e.target.value; setPartnerId(id); setProducts([]); setLoading(Boolean(id)); setQuantities({}); setBasketQuantities({}); setComment(""); setSendEmail(false); setMessage(""); setSearch(""); setCategory(""); setAvailabilityMessage(""); setDeliveryDate(id ? getNextPartnerDelivery(id).deliveryDate : ""); }}><option value="">Choisir un client</option>{partners.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Client<select required value={partnerId} onChange={(e) => { const id = e.target.value; setPartnerId(id); setProducts([]); setLoading(Boolean(id)); setQuantities({}); setBasketQuantities({}); setComment(""); setSendEmail(false); setMessage(""); setSearch(""); setCategory(""); setAvailabilityMessage(""); setDeliveryDate(id ? getNextPartnerDelivery(partners.find((p) => p.id === id) || id).deliveryDate : ""); }}><option value="">Choisir un client</option>{partners.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Livraison<input type="date" required value={deliveryDate} onChange={(e) => { setDeliveryDate(e.target.value); setQuantities({}); setProducts([]); setAvailabilityMessage(""); setCategory(""); setSearch(""); setMessage(""); setLoading(Boolean(partnerId && e.target.value)); }} /></label>
-        {isStudentPartner(partnerId) && delivery && <p>Préparation : {dateLabel(delivery.preparationDate)}</p>}
+        {isStudentPartner(partner || partnerId) && delivery && <p>Préparation : {dateLabel(delivery.preparationDate)}</p>}
       </div>
       {dateError && <p role="alert">{dateError}</p>}
       {availableBaskets.length > 0 && <fieldset className="admin-entry-box"><legend>Paniers</legend>{availableBaskets.map((b) => <label className="admin-order-line" key={b.id}><span>{b.name}<small>{b.items.map((item) => `${item.quantity} ${item.unit} ${item.productName}`).join(" · ")}</small></span><input aria-label={`Nombre de ${b.name}`} type="number" min="0" step="1" value={basketQuantities[b.id] || ""} onChange={(e) => setBasketQuantities((current) => ({ ...current, [b.id]: e.target.value }))} /></label>)}</fieldset>}

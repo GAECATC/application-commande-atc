@@ -34,9 +34,9 @@ export default async function handler(req, res) {
     let products = await getProducts({ includeHidden, priceListId });
     let delivery;
     if (partner) {
-      delivery = getNextPartnerDelivery(partner.id);
+      delivery = getNextPartnerDelivery(partner);
       if (req.query.deliveryDate && isAdmin(req)) {
-        try { delivery = { ...delivery, ...getAdminDelivery(partner.id, req.query.deliveryDate) }; }
+        try { delivery = { ...delivery, ...getAdminDelivery(partner, req.query.deliveryDate) }; }
         catch (error) { return res.status(400).json({ error: error.message }); }
       }
       const deliveryDate = delivery.deliveryDate;

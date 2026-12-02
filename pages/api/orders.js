@@ -102,7 +102,7 @@ export default async function handler(req, res) {
         : await getPartnerByCredentials(partnerId, code);
       if (!partner) return res.status(401).json({ error: "Connexion partenaire requise" });
 
-      const delivery = adminCreate ? getAdminDelivery(partner.id, req.body.deliveryDate) : getNextPartnerDelivery(partner.id);
+      const delivery = adminCreate ? getAdminDelivery(partner, req.body.deliveryDate) : getNextPartnerDelivery(partner);
       let cleanItems = (Array.isArray(items) ? items : []).filter((item) => !String(item?.productId).startsWith("file-item:"));
       const basketSnapshots = await buildBasketSnapshots(partner, basketSelections);
       if (adminCreate) {
@@ -240,10 +240,11 @@ export default async function handler(req, res) {
 
     try {
       const order = await validateOrder({ orderId, partnerId });
-      const preparationDate = getOrderPreparationDate(order);
-      const remainingOrders = await getOrders();
-      if (!remainingOrders.some((remaining) => getOrderPreparationDate(remaining) === preparationDate)) await clearPreparationChecks(preparationDate);
       const partners = await getPartners();
+      const preparationDateFor = (entry) => getOrderPreparationDate({ ...entry, partnerName: partners.find((p) => p.id === entry.partnerId)?.name });
+      const preparationDate = preparationDateFor(order);
+      const remainingOrders = await getOrders();
+      if (!remainingOrders.some((remaining) => preparationDateFor(remaining) === preparationDate)) await clearPreparationChecks(preparationDate);
       const partnerForEmail = partners.find((partner) => partner.id === partnerId);
       const email = await notifyOrder(partnerForEmail, order, "validated");
       return res.status(200).json({ order, email });
@@ -268,8 +269,9 @@ async function buildBasketSnapshots(partner, selections) {
     .map((selection) => ({ basketId: String(selection.basketId || ""), quantity: Math.floor(Number(selection.quantity || 0)) }))
     .filter((selection) => selection.basketId && selection.quantity > 0);
   if (!requested.length) return [];
+  const partners = await getPartners();
   const [templates, products] = await Promise.all([
-    Promise.all(getBasketPartnerIds(partner.id).map((partnerId) => getBasketTemplates({ partnerId }))).then((lists) => lists.flat().filter((basket) => isBasketForPartner(basket, partner.id) && basket.active !== false)),
+    Promise.all(getBasketPartnerIds(partner, partners).map((partnerId) => getBasketTemplates({ partnerId }))).then((lists) => lists.flat().filter((basket) => isBasketForPartner(basket, partner, partners) && basket.active !== false)),
     getProducts({ includeHidden: true, priceListId: partner.priceListId })
   ]);
   const templateById = new Map(templates.map((template) => [template.id, template]));

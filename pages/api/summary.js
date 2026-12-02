@@ -39,7 +39,7 @@ export default async function handler(req, res) {
     const completedOrder = completeOrderFromBaskets({ ...order, baskets, partnerName: partnerById.get(order.partnerId) || order.partnerId });
     return {
       ...completedOrder,
-      preparationDate: getOrderPreparationDate(order),
+      preparationDate: getOrderPreparationDate({ ...order, partnerName: partnerById.get(order.partnerId) || order.partnerName }),
       items: completedOrder.items.map((item) => ({
         ...item,
         originalProductName: item.productName,

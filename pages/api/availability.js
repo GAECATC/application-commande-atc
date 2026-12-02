@@ -18,9 +18,9 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
   const partnerId = req.query.partnerId || req.body?.partnerId;
   if (!partnerId) return res.status(400).json({ error: "Client requis" });
-  const deliveryDate = req.query.deliveryDate
-    || req.body?.deliveryDate
-    || getNextPartnerDelivery(partnerId).deliveryDate;
+  const requestedDate = req.query.deliveryDate || req.body?.deliveryDate;
+  const calendarPartner = !requestedDate && isAdmin(req) ? (await getPartners()).find((p) => p.id === partnerId) || partnerId : partnerId;
+  const deliveryDate = requestedDate || getNextPartnerDelivery(calendarPartner).deliveryDate;
 
   if (req.method === "GET") {
     if (!isAdmin(req)) {

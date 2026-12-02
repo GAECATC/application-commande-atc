@@ -62,3 +62,38 @@ test("les mêmes paniers commandés pour Chambéry et La Motte conservent deux d
   assert.equal(group.baskets.find((b) => b.partnerId === destinations[1]).quantity, 4);
   assert.equal(shared.partnerId, "panier-etudiant");
 });
+
+
+test("Lamotte est reconnu par son nom même avec un identifiant libre, sans imposer de recréer le compte", () => {
+  const lamotte = { id: "destination-lamotte", name: "Panier étudiant Lamotte", active: true };
+  const chambery = { id: "destination-chambery", name: "Panier étudiant Chambéry", active: true };
+  const market = { id: "marche", name: "Marché" };
+  const registry = [lamotte, chambery, market];
+  assert.equal(clients.isBasketPartner(lamotte), true);
+  assert.equal(clients.isStudentPartner("panier-etudiant-lamotte"), true);
+  assert.equal(clients.isBasketPartner(market), false);
+  assert.equal(clients.isBasketForPartner(shared, lamotte, registry), true);
+  assert.equal(clients.isBasketForPartner({ partnerId: chambery.id }, lamotte, registry), true);
+  assert.equal(clients.isBasketForPartner({ partnerId: market.id }, lamotte, registry), false);
+  assert.equal(clients.isBasketForPartner(shared, market, registry), false);
+  const delivery = schedule.getNextPartnerDelivery(lamotte, new Date("2026-12-02T10:00:00Z"));
+  assert.equal(delivery.deliveryDate, "2026-12-03");
+  assert.equal(delivery.preparationDate, "2026-12-02");
+  assert.equal(schedule.getOrderPreparationDate({ partnerId: lamotte.id, partnerName: lamotte.name, deliveryDate: "2026-12-03" }), "2026-12-02");
+  assert.throws(() => schedule.getAdminDelivery(lamotte, "2026-12-04", new Date("2026-12-02")), /jeudi/);
+});
+
+
+test("la disponibilité admin de Lamotte reste sur le jeudi suivant même lorsque le compte a un identifiant libre", async () => {
+  const partner = { id: "destination-lamotte", name: "Panier étudiant Lamotte", active: true };
+  const run = handler("../pages/api/availability.js", {
+    "@/lib/db": { DEFAULT_AVAILABILITY_DATE: "1900-01-01", getPartners: async () => [partner], getProductAllocations: async () => [], getOrders: async () => [], getAvailabilityMessage: async () => "" },
+    "@/lib/auth": { isAdmin: () => true }, "@/lib/mailer": {},
+    "@/lib/schedule": { getNextPartnerDelivery: (p) => schedule.getNextPartnerDelivery(p, new Date("2026-12-04T10:00:00Z")) },
+    "@/lib/availability-scope": require("../lib/availability-scope"), "@/lib/partner-emails": {}
+  });
+  const { result, res } = response();
+  await run({ method: "GET", query: { partnerId: partner.id }, headers: {} }, res);
+  assert.equal(result.status, 200);
+  assert.equal(result.data.deliveryDate, "2026-12-10");
+});
