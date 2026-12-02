@@ -31,3 +31,13 @@ Pas de dépendance ajoutée. Formats actuels de téléversement : CSV ; le fichi
 ## Récolte et préparation des étudiants
 
 Les commandes étudiantes livrées un jeudi figurent dans les totaux de récolte, les caisses et le tableau clients du mercredi précédent. La date de livraison enregistrée reste le jeudi, y compris pour les commandes déjà existantes. Les autres clients, notamment Saint-Genix le vendredi, conservent leur regroupement habituel. Chaque commande n’entre que dans un seul groupe de préparation. Les cases à cocher sont associées à cette date de préparation ; elles ne sont effacées à la validation que lorsqu’aucune commande active de ce groupe ne reste.
+
+## Commandes administrateur et disponibilités
+
+Les produits à l’unité du passage de commande viennent des mêmes disponibilités que le portail du client choisi, avec sa grille, les masquages et les quantités restantes. Pour une autre livraison choisie par l’administrateur, la liste est rechargée sur cette date. Les paniers prédéfinis restent disponibles séparément. La saisie des produits peut être filtrée par catégorie et par nom ; l’enregistrement de cette interface contrôle les allocations côté serveur. Les commandes administrateur existantes hors de ce mode ne sont pas modifiées.
+
+## Caisses sur tablette
+
+Les caisses sont désormais calculées dans le récapitulatif côté serveur et transmises avec chaque groupe de préparation. L’interface montre la rubrique même lorsqu’aucun conditionnement n’est reconnu. Aucune règle CSS ne masque cette rubrique sur tablette ; une différence due à un ancien onglet ou à un cache navigateur reste à vérifier sur l’appareil concerné. Après déploiement, recharger entièrement la page sur chaque appareil.
+
+La séparation des étudiants Chambéry et La Motte-Servolex reste à traiter dans un second temps ; aucun compte ni découpage de palette n’est ajouté ici.

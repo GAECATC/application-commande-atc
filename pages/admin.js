@@ -1279,7 +1279,7 @@ export default function Admin() {
       <section className={`print-report admin-workspace ${adminView === "orders" ? "active" : ""}`}>
         {summary?.groups?.length ? summary.groups.map((deliverySummary) => {
           const orderMatrix = buildOrderMatrix(deliverySummary.orders);
-          const crateSummary = buildCrateSummary(deliverySummary.orders);
+          const crateSummary = deliverySummary.crates || buildCrateSummary(deliverySummary.orders);
           const saladCrates = crateSummary.filter((row) => row.isSalad);
           const otherCrates = crateSummary.filter((row) => !row.isSalad);
           const matrixEditing = matrixEditingDate === deliverySummary.preparationDate;
@@ -1304,8 +1304,9 @@ export default function Admin() {
           ))}
         </div>
 
-        {crateSummary.length > 0 && <section className="crate-summary">
+        <section className="crate-summary">
           <h3>Caisses à prévoir</h3>
+          {!crateSummary.length && <p>Aucun conditionnement défini pour les produits de cette préparation.</p>}
           {saladCrates.length > 0 && <div className="crate-salad-details">
             {saladCrates.map((row) => <div key={row.id}>
               <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} en caisses ${row.type}s`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `crate:${row.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `crate:${row.id}`, event.target.checked)} />
@@ -1321,7 +1322,7 @@ export default function Admin() {
             <strong>{row.name}</strong>
             <span>{formatCrateCount(row)} <small>({formatNumber(row.capacity)} kg/{row.type === "plateau" ? "plateau" : "caisse"})</small></span>
           </div>)}</div>
-        </section>}
+        </section>
 
         <section className="client-order-matrix-section">
           <div className="matrix-heading"><h3>Quantités par client</h3><div className="actions no-print">{matrixEditing ? <><button className="primary" type="button" disabled={matrixSaving} onClick={() => saveMatrixEdit(deliverySummary, orderMatrix)}>{matrixSaving ? "Enregistrement…" : "Enregistrer les modifications"}</button><button className="ghost" type="button" disabled={matrixSaving} onClick={() => { setMatrixEditingDate(""); setMatrixDraft({}); }}>Annuler</button></> : <>

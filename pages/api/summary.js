@@ -1,3 +1,4 @@
+const { buildCrateSummary } = require("@/lib/crate-summary");
 const { getBasketTemplates, getOrders, getPartners, getPreparationChecks, getProducts } = require("@/lib/db");
 const { getNextDelivery, getOrderPreparationDate } = require("@/lib/schedule");
 const { requireAdmin } = require("@/lib/auth");
@@ -59,6 +60,7 @@ export default async function handler(req, res) {
       deliveryDates: [...new Set(groupOrders.map((order) => order.deliveryDate))].sort(),
       orders: groupOrders,
       totals: buildTotals(groupOrders),
+      crates: buildCrateSummary(groupOrders),
       baskets: buildBasketTotals(groupOrders),
       checkedKeys: await getPreparationChecks(preparationDate)
     })));

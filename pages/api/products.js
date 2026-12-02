@@ -1,6 +1,6 @@
 const { deleteProduct, deleteProductPrice, getAvailabilityMessage, getOrders, getPartnerByCredentials, getPartners, getProductAllocations, getProductPrices, getProducts, upsertProduct, upsertProductPrice } = require("@/lib/db");
 const { isAdmin, requireAdmin } = require("@/lib/auth");
-const { getNextPartnerDelivery } = require("@/lib/schedule");
+const { getNextPartnerDelivery, getAdminDelivery } = require("@/lib/schedule");
 const { isProductVisibleInAvailability } = require("@/lib/availability-products");
 
 function slugify(value) {
@@ -35,6 +35,10 @@ export default async function handler(req, res) {
     let delivery;
     if (partner) {
       delivery = getNextPartnerDelivery(partner.id);
+      if (req.query.deliveryDate && isAdmin(req)) {
+        try { delivery = { ...delivery, ...getAdminDelivery(partner.id, req.query.deliveryDate) }; }
+        catch (error) { return res.status(400).json({ error: error.message }); }
+      }
       const deliveryDate = delivery.deliveryDate;
       const allocations = await getProductAllocations({ partnerId: partner.id, deliveryDate, inheritPrevious: true });
       if (allocations.length) {

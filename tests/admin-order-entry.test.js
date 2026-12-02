@@ -90,3 +90,10 @@ test("préparation : séparation des clients et multiplication des quantités de
   assert.equal(totals.find((p) => p.productId === "p").quantity, 45.5);
   assert.equal(totals.find((p) => p.productId === "c").quantity, 58.8);
 });
+
+
+test("la commande en mode disponibilités refuse une ligne masquée avant toute écriture", async () => {
+  const result = await postOrder({ availabilityOnly: true, items: [{ productId: "p", quantity: 1 }] });
+  assert.equal(result.status, 400);
+  assert.equal(result.saved.length, 0);
+});

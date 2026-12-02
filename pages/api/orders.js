@@ -105,6 +105,7 @@ export default async function handler(req, res) {
       let cleanItems = (Array.isArray(items) ? items : []).filter((item) => !String(item?.productId).startsWith("file-item:"));
       const basketSnapshots = await buildBasketSnapshots(partner, basketSelections);
       if (adminCreate) {
+        if (req.body.availabilityOnly === true) await validateProductAllocations({ partnerId: partner.id, deliveryDate: delivery.deliveryDate, items: cleanItems });
         const catalog = await getProducts({ includeHidden: true, priceListId: partner.priceListId });
         const productById = new Map(catalog.map((p) => [p.id, p]));
         const totals = new Map();

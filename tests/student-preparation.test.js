@@ -34,7 +34,7 @@ test("le récapitulatif compte les étudiants une seule fois le mercredi, avec l
   const before = JSON.stringify(orders);
   const run = handler("../pages/api/summary.js", {
     "@/lib/db": { getOrders: async (args) => { readArguments.push(args); return orders; }, getPartners: async () => partners, getProducts: async () => [], getBasketTemplates: async () => [], getPreparationChecks: async (date) => { checklistDates.push(date); return [`checked:${date}`]; } },
-    "@/lib/schedule": schedule, "@/lib/auth": { requireAdmin: () => true }
+    "@/lib/crate-summary": require("../lib/crate-summary"), "@/lib/schedule": schedule, "@/lib/auth": { requireAdmin: () => true }
   });
   const { result, res } = response();
   await run({ method: "GET", query: {} }, res);
@@ -46,6 +46,9 @@ test("le récapitulatif compte les étudiants une seule fois le mercredi, avec l
   const fri = groups.find((group) => group.preparationDate === "2026-12-04");
   assert.equal(wed.orders.length, 2);
   assert.equal(wed.totals[0].quantity, 10);
+  assert.equal(wed.crates[0].capacity, 15);
+  assert.equal(wed.crates[0].quantity, 10);
+  assert.equal(wed.crates[0].type, "pomme");
   assert.equal(wed.baskets[0].quantity, 3);
   assert.equal(wed.orders.find((order) => order.id === "student").deliveryDate, "2026-12-03");
   assert.equal(wed.baskets[0].preparationDate, "2026-12-02");
