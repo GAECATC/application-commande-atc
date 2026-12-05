@@ -280,13 +280,13 @@ form {
 }
 
 .primary {
-  color: var(--primary-dark);
+  color: #fff;
   background: var(--accent);
   border: 1px solid var(--accent);
 }
 
 .primary:hover {
-  background: var(--accent);
+  background: #e76518;
 }
 
 .ghost,
