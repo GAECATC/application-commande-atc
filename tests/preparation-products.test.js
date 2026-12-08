@@ -72,3 +72,65 @@ test("les coches des produits fusionnés restent stables après transfert des an
   assert.equal(first.id, second.id);
   assert.equal(first.checkIds.a, second.checkIds.a);
 });
+
+test("matrice : ordre de préparation demandé, puis ordre alphabétique dans chaque famille", () => {
+  const items = [
+    ["Bière blonde", "Bières"],
+    ["Tomate", "Légumes fruits"],
+    ["Champignon", "Autres légumes"],
+    ["Confiture", "Produits transformés"],
+    ["Chicorée pain de sucre", "Légumes feuilles"],
+    ["Échalote", "Aromates et condiments"],
+    ["Poireaux", "Poireaux"],
+    ["Choux cabus", "Choux"],
+    ["Courge potimarron", "Courges"],
+    ["Céleri rave", "Légumes racines"],
+    ["Carotte", "Légumes racines"]
+  ].map(([name, category], index) => ({ ...line(`p${index}`, name, index + 1, 2), category }));
+  const source = [{ partnerId: "client", partnerName: "Client", items }];
+  const before = JSON.stringify(source);
+  const matrix = preparation.buildOrderMatrix(source);
+  assert.deepEqual(matrix.rows.map((row) => row.name), [
+    "Carotte", "Céleri rave", "Courge potimarron", "Choux cabus", "Poireaux", "Échalote",
+    "Chicorée pain de sucre", "Confiture", "Tomate", "Champignon", "Bière blonde"
+  ]);
+  for (const row of matrix.rows) {
+    const item = items.find((item) => item.productName === row.name);
+    assert.equal(row.quantities.client, item.quantity);
+    assert.deepEqual(row.sources.client, { [item.productId]: item.quantity });
+  }
+  assert.equal(JSON.stringify(source), before);
+});
+
+test("matrice : les anciennes lignes et les paniers importés suivent leur famille de produits", () => {
+  const source = [{ partnerId: "client", partnerName: "Client", items: [
+    { ...line("biere", "Bière ambrée", 1, 3), category: "Légumes" },
+    { ...line("inconnu", "Produit inconnu", 2, 4), category: "Catégorie personnalisée" },
+    { ...line("file-item:echalote", "Échalote", 3, 5), category: "Composition des paniers" },
+    { ...line("file-item:courge", "Courge potimarron", 4, 6), category: "Composition des paniers" },
+    { ...line("celeri", "Céleri rave", 5, 7), category: undefined },
+    { ...line("carotte", "Carotte", 6, 8), category: "Légumes" }
+  ] }];
+  assert.deepEqual(preparation.buildOrderMatrix(source).rows.map((row) => row.name), [
+    "Carotte", "Céleri rave", "Courge potimarron", "Échalote", "Produit inconnu", "Bière ambrée"
+  ]);
+});
+
+test("matrice : une catégorie précise prime sur celle déduite d'un panier, sans changer les cellules", () => {
+  const source = [
+    { partnerId: "b", partnerName: "Client B", items: [{ ...line("file-item:produit", "Produit artisanal", 2, 5), category: "Composition des paniers" }] },
+    { partnerId: "a", partnerName: "Client A", items: [
+      { ...line("produit", "Produit artisanal", 3, 7), category: "Produits transformés" },
+      { ...line("tomate", "Tomate", 4, 8), category: "Légumes fruits" }
+    ] }
+  ];
+  const matrix = preparation.buildOrderMatrix(source);
+  assert.deepEqual(matrix.clients.map((client) => client.id), ["a", "b"]);
+  assert.deepEqual(matrix.rows.map((row) => row.name), ["Produit artisanal", "Tomate"]);
+  const product = matrix.rows[0];
+  assert.deepEqual(product.quantities, { b: 2, a: 3 });
+  assert.equal(product.checkIds.a, "produit-kg");
+  assert.equal(product.checkIds.b, "file-item:produit-kg");
+  const draft = { [JSON.stringify([product.id, "b"])]: 2 };
+  assert.deepEqual(preparation.buildMatrixOrderItems([product], "b", draft), [{ productId: "file-item:produit", quantity: 2 }]);
+});
