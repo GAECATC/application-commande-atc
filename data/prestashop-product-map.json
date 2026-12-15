@@ -25,7 +25,7 @@
     "quantityFactor": 1
   },
   "56:0": {
-    "productId": "panais-kg",
+    "productId": "rutabaga-panais-kg",
     "unit": "kg",
     "quantityFactor": 1
   },
@@ -60,7 +60,7 @@
     "quantityFactor": 1
   },
   "18:88": {
-    "productId": "choux-chinois-kg",
+    "productId": "chou-chinois-pak-choi-kg",
     "unit": "kg",
     "quantityFactor": 0.5
   },
@@ -85,7 +85,7 @@
     "quantityFactor": 0.1
   },
   "60:62": {
-    "productId": "poireaux-kg",
+    "productId": "poireau-kg",
     "unit": "kg",
     "quantityFactor": 1
   },
@@ -95,12 +95,12 @@
     "quantityFactor": 1
   },
   "64:69": {
-    "productId": "radis-daikon-kg",
+    "productId": "navet-daikon-kg",
     "unit": "kg",
     "quantityFactor": 0.5
   },
   "65:68": {
-    "productId": "radis-noir-kg",
+    "productId": "radis-noir-violet-redd-meat-kg",
     "unit": "kg",
     "quantityFactor": 0.5
   },
