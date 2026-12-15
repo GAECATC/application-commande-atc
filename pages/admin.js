@@ -41,6 +41,7 @@ function clientColumnStyle(clientId) {
 }
 
 const preparationStateKey = (deliveryDate, itemKey) => JSON.stringify([deliveryDate, itemKey]);
+const matrixCheckKey = (row, clientId) => `client:${row.checkIds[clientId] || row.id}:${clientId}`;
 const matrixValueKey = (rowId, clientId) => JSON.stringify([rowId, clientId]);
 
 export default function Admin() {
@@ -130,6 +131,7 @@ export default function Admin() {
   const [adminView, setAdminView] = useState("orders");
   const availabilityLoadRequest = useRef(0);
   const adminLoadRequest = useRef(0);
+  const pendingPreparationChecks = useRef(new Set());
 
   const headers = useMemo(() => ({ "Content-Type": "application/json", "x-admin-password": password }), [password]);
   const categoryOptions = useMemo(() => {
@@ -942,33 +944,40 @@ export default function Admin() {
 
   async function togglePreparationCheck(deliveryDate, itemKey, checked) {
     const stateKey = preparationStateKey(deliveryDate, itemKey);
+    const pending = pendingPreparationChecks.current;
+    if (pending.has(stateKey) || validatingDeliveryDate === deliveryDate) return;
+    pending.add(stateKey);
     setPreparationChecks((current) => ({ ...current, [stateKey]: checked }));
     setPreparationError("");
     let failure = "La coche n’a pas pu être enregistrée.";
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const response = await fetch("/api/preparation-checklist", {
-          method: "POST",
-          headers,
-          cache: "no-store",
-          body: JSON.stringify({ deliveryDate, itemKey, checked })
-        });
-        const data = await response.json().catch(() => ({}));
-        if (response.ok) {
-          setPreparationChecks((current) => ({ ...current, [stateKey]: data.checked === true }));
-          return;
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await fetch("/api/preparation-checklist", {
+            method: "POST",
+            headers,
+            cache: "no-store",
+            body: JSON.stringify({ deliveryDate, itemKey, checked })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (response.ok) {
+            setPreparationChecks((current) => ({ ...current, [stateKey]: data.checked === true }));
+            return;
+          }
+          failure = data.error || `Le serveur a refusé l’enregistrement (erreur ${response.status}).`;
+          if (response.status === 401) break;
+        } catch (error) {
+          failure = navigator.onLine === false
+            ? "La tablette n’est plus connectée à Internet."
+            : `Le serveur n’a pas répondu${error?.message ? ` : ${error.message}` : "."}`;
         }
-        failure = data.error || `Le serveur a refusé l’enregistrement (erreur ${response.status}).`;
-        if (response.status === 401) break;
-      } catch (error) {
-        failure = navigator.onLine === false
-          ? "La tablette n’est plus connectée à Internet."
-          : `Le serveur n’a pas répondu${error?.message ? ` : ${error.message}` : "."}`;
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
       }
-      await new Promise((resolve) => window.setTimeout(resolve, 350));
+      setPreparationChecks((current) => ({ ...current, [stateKey]: !checked }));
+      setPreparationError(`${failure} La case a été remise dans son état précédent afin de ne pas afficher une validation non enregistrée.`);
+    } finally {
+      pending.delete(stateKey);
     }
-    setPreparationChecks((current) => ({ ...current, [stateKey]: !checked }));
-    setPreparationError(`${failure} La case a été remise dans son état précédent afin de ne pas afficher une validation non enregistrée.`);
   }
 
   function startMatrixEdit(deliverySummary, orderMatrix) {
@@ -1060,11 +1069,25 @@ export default function Admin() {
     if (!failures.length) setMatrixEmailDate("");
   }
 
-  async function validateAllOrders(deliverySummary) {
+  async function validateAllOrders(deliverySummary, orderMatrix) {
     if (validatingDeliveryDate || matrixSaving || matrixEditingDate) return;
-    const orders = deliverySummary.orders;
-    if (!orders.length || !window.confirm(`Valider les ${orders.length} commandes préparées le ${formatDate(deliverySummary.preparationDate)} et envoyer un mail à chaque client ?`)) return;
-    setValidatingDeliveryDate(deliverySummary.preparationDate);
+    const { orders, preparationDate } = deliverySummary;
+    if (!orders.length) return;
+    for (const row of orderMatrix.rows) {
+      for (const client of orderMatrix.clients) {
+        if (!(row.quantities[client.id] > 0)) continue;
+        const key = preparationStateKey(preparationDate, matrixCheckKey(row, client.id));
+        if (pendingPreparationChecks.current.has(key)) {
+          return setPreparationError("Une case est en cours d’enregistrement. Réessayez dans un instant.");
+        }
+        if (!preparationChecks[key]) {
+          return setPreparationError(`Vous avez oublié de cocher une case. Vérifiez « ${row.name} » pour ${client.name}.`);
+        }
+      }
+    }
+    if (!window.confirm(`Valider les ${orders.length} commandes préparées le ${formatDate(preparationDate)} et envoyer un mail à chaque client ?`)) return;
+    setPreparationError("");
+    setValidatingDeliveryDate(preparationDate);
     const results = [];
     for (let index = 0; index < orders.length; index += 3) {
       const batch = await Promise.all(orders.slice(index, index + 3).map(async (order) => {
@@ -1297,7 +1320,7 @@ export default function Admin() {
               if (matrixEmailDate === deliverySummary.preparationDate) setMatrixEmailDate("");
               else { setMatrixEmailDate(deliverySummary.preparationDate); setMatrixEmailTargetIds([]); }
             }}>{matrixEmailDate === deliverySummary.preparationDate ? "Masquer les destinataires" : "Envoyer les modifications"}</button>
-            <button className="primary" type="button" disabled={Boolean(validatingDeliveryDate || matrixEditingDate)} onClick={() => validateAllOrders(deliverySummary)}>{validatingDeliveryDate === deliverySummary.preparationDate ? "Validation en cours…" : "Valider toutes les commandes et envoyer les mails"}</button>
+            <button className="primary" type="button" disabled={Boolean(validatingDeliveryDate || matrixEditingDate)} onClick={() => validateAllOrders(deliverySummary, orderMatrix)}>{validatingDeliveryDate === deliverySummary.preparationDate ? "Validation en cours…" : "Valider toutes les commandes et envoyer les mails"}</button>
           </>}</div></div>
           {matrixEmailDate === deliverySummary.preparationDate && !matrixEditing && <div className="matrix-email-picker no-print">
             <strong>Clients à prévenir</strong>
@@ -1309,10 +1332,17 @@ export default function Admin() {
             <table className="client-order-matrix">
               <thead><tr><th scope="col">Produit</th>{orderMatrix.clients.map((client) => <th className="client-column" style={clientColumnStyle(client.id)} scope="col" key={client.id}>{client.name}</th>)}</tr></thead>
               <tbody>{orderMatrix.rows.map((row) => <tr key={row.id}>
-                <th scope="row">{row.name}</th>
+                <th scope="row"><span className="matrix-product-name" title={row.name}>{row.name}</span></th>
                 {orderMatrix.clients.map((client) => {
                   const quantity = matrixEditing ? Number(matrixDraft[matrixValueKey(row.id, client.id)] || 0) : Number(row.quantities[client.id] || 0);
-                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>{matrixEditing || quantity > 0 ? <label className="matrix-check-cell"><input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `client:${row.checkIds[client.id] || row.id}:${client.id}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `client:${row.checkIds[client.id] || row.id}:${client.id}`, event.target.checked)} />{matrixEditing ? <span className="matrix-quantity-editor"><input type="number" min="0" disabled={!matrixQuantityIsEditable(row, client.id)} title={matrixQuantityIsEditable(row, client.id) ? undefined : "Plusieurs lignes regroupées : modifier depuis le détail de la commande"} step={row.unit === "kg" ? "0.1" : "1"} value={matrixDraft[matrixValueKey(row.id, client.id)] || ""} onChange={(event) => setMatrixDraft((current) => ({ ...current, [matrixValueKey(row.id, client.id)]: event.target.value }))} /><small>{unitLabel(row.unit)}</small></span> : <span>{formatNumber(quantity)} {unitLabel(row.unit)}</span>}</label> : "—"}</td>;
+                  const checkKey = matrixCheckKey(row, client.id);
+                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>{matrixEditing || quantity > 0 ? <label className="matrix-check-cell">
+                    <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`}
+                      checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, checkKey)])}
+                      disabled={validatingDeliveryDate === deliverySummary.preparationDate}
+                      onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, checkKey, event.target.checked)} />
+                    {matrixEditing ? <span className="matrix-quantity-editor"><input type="number" min="0" disabled={!matrixQuantityIsEditable(row, client.id)} title={matrixQuantityIsEditable(row, client.id) ? undefined : "Plusieurs lignes regroupées : modifier depuis le détail de la commande"} step={row.unit === "kg" ? "0.1" : "1"} value={matrixDraft[matrixValueKey(row.id, client.id)] || ""} onChange={(event) => setMatrixDraft((current) => ({ ...current, [matrixValueKey(row.id, client.id)]: event.target.value }))} /><small>{unitLabel(row.unit)}</small></span> : <span>{formatNumber(quantity)} {unitLabel(row.unit)}</span>}
+                  </label> : "—"}</td>;
                 })}
               </tr>)}</tbody>
             </table>
