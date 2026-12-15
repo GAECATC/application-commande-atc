@@ -105,12 +105,14 @@
     "quantityFactor": 0.5
   },
   "47:0": {
-    "productId": "laitue-piece",
+    "productId": "prestashop:47:0",
+    "productName": "Laitue batavia verte",
     "unit": "piece",
     "quantityFactor": 1
   },
   "88:0": {
-    "productId": "laitue-piece",
+    "productId": "prestashop:88:0",
+    "productName": "Laitue feuille de chêne rouge",
     "unit": "piece",
     "quantityFactor": 1
   },
