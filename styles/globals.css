@@ -77,7 +77,7 @@ button:disabled {
   top: 10px;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 18px;
   padding: 8px;
@@ -689,6 +689,7 @@ form {
 .crate-salad-details > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .crate-salad-total { margin: 8px 0; padding: 8px 0; border-bottom: 2px solid var(--line); }
 .mobile-prep-check { display: none; }
+.site-total-spacer { display: none; }
 .matrix-check-cell { display: flex; align-items: center; justify-content: center; gap: 5px; }
 .matrix-check-cell .mobile-prep-check { display: block; width: 22px; min-width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
 .matrix-check-cell:has(.mobile-prep-check:checked) { opacity: .55; text-decoration: line-through; }
@@ -745,6 +746,7 @@ form {
 @media (max-width: 1200px) {
   .matrix-heading .actions { width: 100%; }
   .mobile-prep-check { display: block; width: 22px; min-width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
+  .site-total-spacer { display: block; width: 22px; }
   .harvest-total-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
   .crate-summary-list > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
   .crate-summary-list > div > span { grid-column: 2; }

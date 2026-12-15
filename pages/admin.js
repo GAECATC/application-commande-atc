@@ -11,7 +11,7 @@ const { parseEmailList } = require("@/lib/partner-emails");
 import Image from "next/image";
 const { buildCrateSummary, countSaladCratesByType, formatCrateCount } = require("@/lib/crate-summary");
 const { canSaveCatalog, isCompleteAdminSnapshot } = require("@/lib/admin-catalog-safety");
-const { buildOrderMatrix, buildMatrixOrderItems, matrixQuantityIsEditable } = require("@/lib/preparation-products");
+const { addSitePreparationTotals, buildOrderMatrix, buildMatrixOrderItems, matrixQuantityIsEditable } = require("@/lib/preparation-products");
 
 const currency = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
 async function readCatalogResponse(response) {
@@ -58,6 +58,7 @@ export default function Admin() {
   const [basketLibrarySearch, setBasketLibrarySearch] = useState("");
   const [basketLibraryClient, setBasketLibraryClient] = useState("");
   const [summary, setSummary] = useState(null);
+  const [siteOrders, setSiteOrders] = useState({ status: "loading", groups: [], reviews: [] });
   const [preparationChecks, setPreparationChecks] = useState({});
   const [preparationError, setPreparationError] = useState("");
   const [fullscreenMatrixDate, setFullscreenMatrixDate] = useState("");
@@ -199,6 +200,31 @@ export default function Admin() {
   const visibleBaskets = useMemo(() => baskets.filter((basket) =>
     (!basketLibraryClient || isBasketForPartner(basket, basketLibraryClient, partners)) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
   ), [baskets, basketLibraryClient, basketLibrarySearch, partners]);
+
+  useEffect(() => {
+    if (!authenticated) return undefined;
+    const controller = new AbortController();
+    let timer;
+
+    async function refreshSiteOrders() {
+      try {
+        const response = await fetch("/api/site-orders", { headers, cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("Commandes du site indisponibles");
+        const snapshot = await response.json();
+        if (!controller.signal.aborted) setSiteOrders(snapshot);
+      } catch {
+        if (!controller.signal.aborted) setSiteOrders((current) => ({ ...current, status: "unavailable" }));
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(refreshSiteOrders, 60000);
+      }
+    }
+
+    refreshSiteOrders();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [authenticated, headers]);
 
   useEffect(() => {
     function restoreMatrixView(event) {
@@ -1227,6 +1253,14 @@ export default function Admin() {
     );
   }
 
+  const siteGroups = new Map(siteOrders.groups.map((group) => [group.preparationDate, group]));
+  const preparationGroups = new Map((summary?.groups || []).map((group) => [group.preparationDate, group]));
+  for (const date of siteGroups.keys()) {
+    if (!preparationGroups.has(date)) preparationGroups.set(date, { preparationDate: date, orders: [], totals: [] });
+  }
+  const deliveryGroups = [...preparationGroups.values()].sort((a, b) => a.preparationDate.localeCompare(b.preparationDate));
+  const siteOrderCount = siteOrders.groups.reduce((count, group) => count + group.count, 0);
+
   return (
     <main className="shell admin-shell">
       <header className="topbar no-print">
@@ -1249,6 +1283,7 @@ export default function Admin() {
         {[
           ["orders", "Commandes", summary?.orders?.length || 0],
           ["baskets", "Paniers", baskets.length],
+          ["site-orders", "Commandes site", siteOrderCount],
           ["order-entry", "Passage de commande", null],
           ["availability", "Disponibilités", null],
           ["clients", "Clients", partners.length],
@@ -1284,7 +1319,10 @@ export default function Admin() {
       </div>}
 
       <section className={`print-report admin-workspace ${adminView === "orders" ? "active" : ""}`}>
-        {summary?.groups?.length ? summary.groups.map((deliverySummary) => {
+        <SiteOrdersNotice snapshot={siteOrders} />
+        {deliveryGroups.length ? deliveryGroups.map((deliverySummary) => {
+          const siteGroup = siteGroups.get(deliverySummary.preparationDate);
+          const totals = addSitePreparationTotals(deliverySummary.totals, siteGroup?.totals);
           const orderMatrix = buildOrderMatrix(deliverySummary.orders);
           const crateSummary = deliverySummary.crates || buildCrateSummary(deliverySummary.orders);
           const saladCrates = crateSummary.filter((row) => row.isSalad);
@@ -1303,11 +1341,11 @@ export default function Admin() {
         </div>
 
         <div className="harvest-total-list">
-          {deliverySummary.totals.map((item) => (
+          {totals.map((item) => (
             <div className="harvest-total-row" key={`${item.productId}-${item.unit}`}>
-              <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${item.productName}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `total:${item.productId}:${item.unit}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `total:${item.productId}:${item.unit}`, event.target.checked)} />
+              {item.siteOnly ? <span className="site-total-spacer" aria-hidden="true" /> : <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${item.productName}`} checked={Boolean(preparationChecks[preparationStateKey(deliverySummary.preparationDate, `total:${item.productId}:${item.unit}`)])} onChange={(event) => togglePreparationCheck(deliverySummary.preparationDate, `total:${item.productId}:${item.unit}`, event.target.checked)} />}
               <span>{item.productName}</span>
-              <strong>{formatNumber(item.quantity)} {unitLabel(item.unit)}</strong>
+              <strong>{formatNumber(item.quantity, siteGroup ? 6 : 2)} {unitLabel(item.unit)}</strong>
             </div>
           ))}
         </div>
@@ -1332,7 +1370,7 @@ export default function Admin() {
           </div>)}</div>
         </section>
 
-        <section className="client-order-matrix-section">
+        {deliverySummary.orders.length > 0 && <section className="client-order-matrix-section">
           <div className="matrix-heading"><div className="matrix-heading-title">
             <h3>Quantités par client</h3>
             <button className="ghost no-print matrix-fullscreen-open" type="button" aria-haspopup="dialog" disabled={Boolean(matrixEditingDate || validatingDeliveryDate)} onClick={() => openMatrixFullscreen(deliverySummary.preparationDate)}>Plein écran</button>
@@ -1370,7 +1408,7 @@ export default function Admin() {
               </tr>)}</tbody>
             </table>
           </MatrixViewport>
-        </section>
+        </section>}
 
         {deliverySummary.baskets?.length > 0 && <div className="harvest-baskets">
           <h3>Paniers à préparer</h3>
@@ -1395,6 +1433,15 @@ export default function Admin() {
         <div className="order-management no-print">
         <h3>Gestion des commandes</h3>
         <div className="orders-list">
+          {siteGroup && <article className="order-card site-order-card">
+            <div>
+              <strong>Commandes site</strong>
+              <span>{siteGroup.count} commande{siteGroup.count > 1 ? "s" : ""} · {currency.format(siteGroup.total)} payés</span>
+            </div>
+            <ul>{siteGroup.orderedTotals.map((item) => <li key={`${item.productId}:${item.unit}`}>
+              {item.productName} · {formatNumber(item.quantity, 6)} {unitLabel(item.unit)}
+            </li>)}</ul>
+          </article>}
           {deliverySummary.orders.map((order) => (
             <article className="order-card" key={order.id}>
               <div>
@@ -1473,6 +1520,28 @@ export default function Admin() {
         );
         }) : <p>Aucune commande en cours.</p>}
       </section>
+
+      {adminView === "site-orders" && <section className="panel no-print admin-workspace active">
+        <h2>Commandes site</h2>
+        <SiteOrdersNotice snapshot={siteOrders} showReviews />
+        {siteOrders.status === "loading" && <p role="status">Chargement des commandes du site…</p>}
+        {siteOrders.status === "disabled" && <p>La connexion à PrestaShop reste à configurer.</p>}
+        {siteOrders.status === "connected" && !siteOrders.groups.length && <p>Aucune commande du site à préparer.</p>}
+        {siteOrders.groups.map(({ preparationDate, matrix }) => <section className="client-order-matrix-section" key={preparationDate}>
+          <h3>Retraits du {formatDate(preparationDate)}</h3>
+          <div className="client-order-matrix-wrap">
+            <table className="client-order-matrix">
+              <thead><tr><th scope="col">Produit</th>{matrix.clients.map((client) => <th className="client-column" scope="col" style={clientColumnStyle(client.id)} key={client.id}>{client.name}</th>)}</tr></thead>
+              <tbody>{matrix.rows.map((row) => <tr key={row.id}>
+                <th scope="row"><span className="matrix-product-name">{row.name}</span></th>
+                {matrix.clients.map((client) => <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>
+                  {row.quantities[client.id] > 0 ? `${formatNumber(row.quantities[client.id], 6)} ${unitLabel(row.unit)}` : "—"}
+                </td>)}
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </section>)}
+      </section>}
 
       {adminView === "order-entry" && <section className="panel no-print"><AdminOrderEntry partners={partners} baskets={baskets} password={password} onSaved={() => loadAdminData()} /></section>}
       <section className={`panel no-print basket-admin-panel admin-workspace ${adminView === "baskets" ? "active" : ""}`}>
@@ -1944,6 +2013,18 @@ export default function Admin() {
   );
 }
 
+function SiteOrdersNotice({ snapshot, showReviews = false }) {
+  const { status, reviews, groups } = snapshot;
+  if (status !== "unavailable" && !reviews.length) return null;
+  return <div className="notice" role="status">
+    {status === "unavailable" && <p>{groups.length
+      ? "Lecture du site indisponible. Les dernières quantités reçues sont affichées et peuvent avoir changé."
+      : "Lecture du site indisponible. Les totaux n’incluent actuellement aucune commande du site."}</p>}
+    {reviews.length > 0 && <p>{reviews.length} commande{reviews.length > 1 ? "s" : ""} du site à vérifier, en attente d’ajout aux totaux.</p>}
+    {showReviews && reviews.length > 0 && <ul>{reviews.map((order, index) => <li key={`${order.reference}:${index}`}>{order.reference} · {order.issues.join(", ")}</li>)}</ul>}
+  </div>;
+}
+
 function MatrixViewport({ fullscreen, onClose, error, onCloseError, children }) {
   const dialogRef = useRef(null);
   const scrollRef = useRef(null);
@@ -2088,8 +2169,8 @@ function formatDate(value) {
   return value ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "full" }).format(new Date(`${value}T12:00:00`)) : "";
 }
 
-function formatNumber(value) {
-  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value);
+function formatNumber(value, maximumFractionDigits = 2) {
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits }).format(value);
 }
 
 function formatSaladCrateTotal(rows) {
