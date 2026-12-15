@@ -800,6 +800,7 @@ form {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.preparation-price-total { margin-top: 16px; padding-top: 12px; border-top: 2px solid var(--line); }
 
 .order-card span,
 .order-card li {

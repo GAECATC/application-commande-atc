@@ -116,7 +116,25 @@
     "unit": "piece",
     "quantityFactor": 1
   },
-  "73:0": null,
-  "74:0": null,
-  "120:0": null
+  "73:0": {
+    "productId": "prestashop:73:0",
+    "productName": "Bière blonde Les Téméraires 33cl",
+    "unit": "piece",
+    "quantityFactor": 1,
+    "excluded": true
+  },
+  "74:0": {
+    "productId": "prestashop:74:0",
+    "productName": "Bière ambrée Les Téméraires 33cl",
+    "unit": "piece",
+    "quantityFactor": 1,
+    "excluded": true
+  },
+  "120:0": {
+    "productId": "prestashop:120:0",
+    "productName": "Infusion bio - Digestion - 25g",
+    "unit": "g",
+    "quantityFactor": 25,
+    "excluded": true
+  }
 }

@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildSiteOrders, parseMappings } = require("../lib/prestashop-site-orders");
 const { addSitePreparationTotals } = require("../lib/preparation-products");
+const fs = require("node:fs");
+const vm = require("node:vm");
 
 const pickupDate = "2026-12-17";
 const products = [
@@ -37,7 +39,9 @@ test("les quantités sont converties par déclinaison, regroupées par date et d
   assert.equal(thursday.total, 14.51);
   assert.equal(thursday.totals.find((item) => item.productId === "carotte").quantity, 2.5);
   assert.deepEqual(thursday.matrix.clients, [{ id: "1", name: "Client Alpha" }, { id: "2", name: "Client Bravo" }]);
-  assert.deepEqual(thursday.matrix.rows.find((item) => item.name === "Carotte 500 g").quantities, { 1: 5 });
+  const carrots = thursday.matrix.rows.find((item) => item.name === "Carotte 500 g");
+  assert.equal(carrots.unit, "g");
+  assert.deepEqual(carrots.quantities, { 1: 2500 });
   assert.equal(monday.preparationDate, "2026-12-21");
   assert.equal(monday.count, 1);
 });
@@ -77,7 +81,8 @@ test("une conversion inconnue laisse la commande visible sans gonfler les quanti
   ]);
   assert.equal(result.groups[0].count, 1);
   assert.equal(result.groups[0].total, 9.9);
-  assert.equal(result.groups[0].orderedTotals[0].quantity, 6);
+  assert.equal(result.groups[0].orderedTotals.find((item) => item.unit === "g").quantity, 1500);
+  assert.equal(result.groups[0].orderedTotals.find((item) => item.unit === "unite").quantity, 3);
   assert.deepEqual(result.groups[0].totals, []);
   assert.deepEqual(result.reviews.map((entry) => entry.reference), ["A", "B", "C"]);
 });
@@ -105,6 +110,7 @@ test("les neuf conditionnements confirmés par Achraf valent chacun un kilo", ()
     assert.equal(configuration[key].quantityFactor, 1);
     assert.equal(configuration[key].unit, "kg");
   }
+  assert.ok(result.groups[0].orderedTotals.every((item) => item.unit === "kg" && item.quantity === 1));
 });
 
 test("l’ajout au total général respecte l’unité et conserve les identifiants des coches existantes", () => {
@@ -115,4 +121,40 @@ test("l’ajout au total général respecte l’unité et conserve les identifia
   assert.deepEqual(totals.find((item) => item.unit === "kg"), { ...pro[0], quantity: 5.5 });
   assert.deepEqual(totals.find((item) => item.unit === "piece"), { ...site[1], siteOnly: true });
   assert.equal(pro[0].quantity, 4);
+});
+
+test("les coches site sont renvoyées pour une date sans commande professionnelle", async () => {
+  const source = fs.readFileSync(require.resolve("../pages/api/site-orders"), "utf8")
+    .replace("export default async function handler", "async function handler");
+  const key = "site:client:carotte-kg:client";
+  const context = vm.createContext({ require: (id) => ({
+    "@/lib/auth": { requireAdmin: () => true },
+    "@/lib/prestashop-site-orders": { getSiteOrders: async () => ({ status: "connected", groups: [{ preparationDate: pickupDate }] }) },
+    "@/lib/db": { getPreparationChecks: async (date) => {
+      assert.equal(date, pickupDate);
+      return [key, "client:carotte-kg:pro"];
+    } }
+  })[id] });
+  vm.runInContext(source + "\nthis.handler = handler;", context);
+  let payload;
+  const res = { setHeader() {}, status(code) { assert.equal(code, 200); return this; }, json(value) { payload = value; } };
+  await context.handler({ method: "GET" }, res);
+  assert.equal(payload.groups[0].checkedKeys.length, 1);
+  assert.equal(payload.groups[0].checkedKeys[0], key);
+});
+
+test("valider la préparation professionnelle conserve les coches site déjà enregistrées en JSON", async () => {
+  const source = fs.readFileSync(require.resolve("../lib/db"), "utf8");
+  const clear = source.slice(source.indexOf("async function clearPreparationChecks("), source.indexOf("\nmodule.exports =", source.indexOf("async function clearPreparationChecks(")));
+  const site = { deliveryDate: pickupDate, itemKey: "site:client:carotte-kg:client" };
+  const later = { deliveryDate: "2026-12-21", itemKey: "client:carotte-kg:pro" };
+  const db = { preparationChecklist: [site, { deliveryDate: pickupDate, itemKey: "client:carotte-kg:pro" }, later] };
+  let saved;
+  const context = vm.createContext({
+    hasMySql: () => false, hasSupabase: () => false, readLocal: async () => db,
+    writeLocal: async (value) => { saved = value; }
+  });
+  vm.runInContext(clear + "\nthis.clear = clearPreparationChecks;", context);
+  await context.clear(pickupDate);
+  assert.deepEqual(saved.preparationChecklist, [site, later]);
 });

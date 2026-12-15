@@ -122,6 +122,16 @@ leurs facteurs de conversion. Les laitues sont comptées à la pièce. Les
 bières et l’infusion restent visibles dans les commandes et leur montant
 payé, et sont exclues des totaux maraîchers conformément au périmètre initial.
 
+Les tableaux du site et leur encadré affichent les poids convertis. Une ligne
+de trois sachets de 500 g affiche 1 500 g, une ligne de quatre kilos affiche
+4 kg. Les bouteilles et les laitues sont comptées à la pièce, et les infusions
+de 25 g sont affichées en grammes. Le montant du groupe et le total des
+commandes professionnelles et du site sont affichés par date.
+
+Les coches du tableau site utilisent le stockage existant avec le préfixe
+`site:`. Elles sont rechargées avec les groupes de retrait et sont conservées
+lorsque la dernière commande professionnelle de cette date est validée.
+
 Le 15/12/2026, la connexion du compte dédié a été testée depuis le serveur de
 l’application. Le fichier privé `data/.atc-presta-private.json` contient les
 paramètres de connexion. Il est exclu de Git et créé avec accès limité au compte

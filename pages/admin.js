@@ -211,7 +211,26 @@ export default function Admin() {
         const response = await fetch("/api/site-orders", { headers, cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Commandes du site indisponibles");
         const snapshot = await response.json();
-        if (!controller.signal.aborted) setSiteOrders(snapshot);
+        if (!controller.signal.aborted) {
+          setSiteOrders(snapshot);
+          setPreparationChecks((current) => {
+            const next = { ...current };
+            for (const group of snapshot.groups) {
+              const checked = new Set(group.checkedKeys || []);
+              for (const key of Object.keys(next)) {
+                const [date, itemKey] = JSON.parse(key);
+                if (date === group.preparationDate && itemKey.startsWith("site:") && !pendingPreparationChecks.current.has(key)) {
+                  next[key] = checked.has(itemKey);
+                }
+              }
+              for (const itemKey of checked) {
+                const key = preparationStateKey(group.preparationDate, itemKey);
+                if (!pendingPreparationChecks.current.has(key)) next[key] = true;
+              }
+            }
+            return next;
+          });
+        }
       } catch {
         if (!controller.signal.aborted) setSiteOrders((current) => ({ ...current, status: "unavailable" }));
       } finally {
@@ -347,9 +366,9 @@ export default function Admin() {
       setDirtyProductIds([]);
       setDirtyPartnerIds([]);
       setSummary(summaryData);
-      setPreparationChecks(Object.fromEntries(summaryData.groups.flatMap((group) =>
+      setPreparationChecks((current) => ({ ...Object.fromEntries(Object.entries(current).filter(([key]) => JSON.parse(key)[1].startsWith("site:"))), ...Object.fromEntries(summaryData.groups.flatMap((group) =>
         (group.checkedKeys || []).map((itemKey) => [preparationStateKey(group.preparationDate, itemKey), true])
-      )));
+      )) }));
       try {
         const [basketRes, groupRes] = await Promise.all([
           fetch("/api/baskets", { headers: adminHeaders, cache: "no-store" }),
@@ -1436,11 +1455,12 @@ export default function Admin() {
           {siteGroup && <article className="order-card site-order-card">
             <div>
               <strong>Commandes site</strong>
-              <span>{siteGroup.count} commande{siteGroup.count > 1 ? "s" : ""} · {currency.format(siteGroup.total)} payés</span>
+              <span>{siteGroup.count} commande{siteGroup.count > 1 ? "s" : ""}</span>
             </div>
             <ul>{siteGroup.orderedTotals.map((item) => <li key={`${item.productId}:${item.unit}`}>
               {item.productName} · {formatNumber(item.quantity, 6)} {unitLabel(item.unit)}
             </li>)}</ul>
+            <div className="order-actions"><strong>Total commandes site · {currency.format(siteGroup.total)}</strong></div>
           </article>}
           {deliverySummary.orders.map((order) => (
             <article className="order-card" key={order.id}>
@@ -1515,6 +1535,10 @@ export default function Admin() {
             </article>
           ))}
         </div>
+        <div className="order-actions preparation-price-total"><strong>Total des commandes · {currency.format(
+          (deliverySummary.orders.reduce((sum, order) => sum + Math.round(Number(order.total || 0) * 100), 0)
+            + Math.round(Number(siteGroup?.total || 0) * 100)) / 100
+        )}</strong></div>
         </div>
           </section>
         );
@@ -1527,19 +1551,28 @@ export default function Admin() {
         {siteOrders.status === "loading" && <p role="status">Chargement des commandes du site…</p>}
         {siteOrders.status === "disabled" && <p>La connexion à PrestaShop reste à configurer.</p>}
         {siteOrders.status === "connected" && !siteOrders.groups.length && <p>Aucune commande du site à préparer.</p>}
-        {siteOrders.groups.map(({ preparationDate, matrix }) => <section className="client-order-matrix-section" key={preparationDate}>
+        {siteOrders.groups.map(({ preparationDate, matrix, total }) => <section className="client-order-matrix-section" key={preparationDate}>
           <h3>Retraits du {formatDate(preparationDate)}</h3>
           <div className="client-order-matrix-wrap">
             <table className="client-order-matrix">
               <thead><tr><th scope="col">Produit</th>{matrix.clients.map((client) => <th className="client-column" scope="col" style={clientColumnStyle(client.id)} key={client.id}>{client.name}</th>)}</tr></thead>
               <tbody>{matrix.rows.map((row) => <tr key={row.id}>
                 <th scope="row"><span className="matrix-product-name">{row.name}</span></th>
-                {matrix.clients.map((client) => <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>
-                  {row.quantities[client.id] > 0 ? `${formatNumber(row.quantities[client.id], 6)} ${unitLabel(row.unit)}` : "—"}
-                </td>)}
+                {matrix.clients.map((client) => {
+                  const checkKey = `site:${matrixCheckKey(row, client.id)}`;
+                  return <td className="client-column" style={clientColumnStyle(client.id)} key={client.id}>
+                    {row.quantities[client.id] > 0 ? <label className="matrix-check-cell">
+                      <input className="mobile-prep-check" type="checkbox" aria-label={`Valider ${row.name} pour ${client.name}`}
+                        checked={Boolean(preparationChecks[preparationStateKey(preparationDate, checkKey)])}
+                        onChange={(event) => togglePreparationCheck(preparationDate, checkKey, event.target.checked)} />
+                      <span>{formatNumber(row.quantities[client.id], 6)} {unitLabel(row.unit)}</span>
+                    </label> : "—"}
+                  </td>;
+                })}
               </tr>)}</tbody>
             </table>
           </div>
+          <div className="order-actions"><strong>Total commandes site · {currency.format(total)}</strong></div>
         </section>)}
       </section>}
 
