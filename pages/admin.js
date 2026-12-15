@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 const { PRODUCT_CATEGORIES } = require("@/lib/product-categories");
 import Link from "next/link";
 import OrderReplyHistory from "../components/OrderReplyHistory";
@@ -60,6 +60,7 @@ export default function Admin() {
   const [summary, setSummary] = useState(null);
   const [preparationChecks, setPreparationChecks] = useState({});
   const [preparationError, setPreparationError] = useState("");
+  const [fullscreenMatrixDate, setFullscreenMatrixDate] = useState("");
   const [matrixEditingDate, setMatrixEditingDate] = useState("");
   const [matrixDraft, setMatrixDraft] = useState({});
   const [matrixSaving, setMatrixSaving] = useState(false);
@@ -132,6 +133,7 @@ export default function Admin() {
   const availabilityLoadRequest = useRef(0);
   const adminLoadRequest = useRef(0);
   const pendingPreparationChecks = useRef(new Set());
+  const closingMatrixFullscreen = useRef(false);
 
   const headers = useMemo(() => ({ "Content-Type": "application/json", "x-admin-password": password }), [password]);
   const categoryOptions = useMemo(() => {
@@ -197,6 +199,16 @@ export default function Admin() {
   const visibleBaskets = useMemo(() => baskets.filter((basket) =>
     (!basketLibraryClient || isBasketForPartner(basket, basketLibraryClient, partners)) && normalizeBasketSearch(basket.name).includes(normalizeBasketSearch(basketLibrarySearch))
   ), [baskets, basketLibraryClient, basketLibrarySearch, partners]);
+
+  useEffect(() => {
+    function restoreMatrixView(event) {
+      closingMatrixFullscreen.current = false;
+      setFullscreenMatrixDate(event.state?.atcMatrixDate || "");
+    }
+
+    window.addEventListener("popstate", restoreMatrixView);
+    return () => window.removeEventListener("popstate", restoreMatrixView);
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem("atc-admin-password");
@@ -980,6 +992,18 @@ export default function Admin() {
     }
   }
 
+  function openMatrixFullscreen(preparationDate) {
+    if (fullscreenMatrixDate) return;
+    window.history.pushState({ atcMatrixDate: preparationDate }, "");
+    setFullscreenMatrixDate(preparationDate);
+  }
+
+  function closeMatrixFullscreen() {
+    if (closingMatrixFullscreen.current) return;
+    closingMatrixFullscreen.current = true;
+    window.history.back();
+  }
+
   function startMatrixEdit(deliverySummary, orderMatrix) {
     setMatrixEditingDate(deliverySummary.preparationDate);
     setMatrixDraft(Object.fromEntries(orderMatrix.rows.flatMap((row) => orderMatrix.clients.map((client) => [
@@ -1250,13 +1274,7 @@ export default function Admin() {
         {retryValidationEmails.length > 0 && <button className="ghost email-retry-button" type="button" disabled={retryingValidationEmails} onClick={retryFailedValidationEmails}>{retryingValidationEmails ? "Envoi…" : "Réessayer les mails non envoyés"}</button>}
         <button type="button" aria-label="Fermer le message" onClick={() => setEmailNotice(null)}>×</button>
       </div>}
-      {preparationError && <div className="admin-error-overlay" role="presentation">
-        <section className="admin-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="preparation-error-title">
-          <button type="button" aria-label="Fermer le message d’erreur" onClick={() => setPreparationError("")}>×</button>
-          <strong id="preparation-error-title">La validation n’a pas été enregistrée</strong>
-          <p>{preparationError}</p>
-        </section>
-      </div>}
+      {preparationError && !fullscreenMatrixDate && <PreparationError message={preparationError} onClose={() => setPreparationError("")} />}
       {catalogError && <div className="admin-error-overlay" role="presentation">
         <section className="admin-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="catalog-error-title">
           <button type="button" aria-label="Fermer le message d’erreur" onClick={() => setCatalogError("")}>×</button>
@@ -1272,6 +1290,7 @@ export default function Admin() {
           const saladCrates = crateSummary.filter((row) => row.isSalad);
           const otherCrates = crateSummary.filter((row) => !row.isSalad);
           const matrixEditing = matrixEditingDate === deliverySummary.preparationDate;
+          const matrixFullscreen = fullscreenMatrixDate === deliverySummary.preparationDate;
           return (
           <section className="delivery-summary" key={deliverySummary.preparationDate}>
         <div className="section-heading">
@@ -1314,7 +1333,10 @@ export default function Admin() {
         </section>
 
         <section className="client-order-matrix-section">
-          <div className="matrix-heading"><h3>Quantités par client</h3><div className="actions no-print">{matrixEditing ? <><button className="primary" type="button" disabled={matrixSaving} onClick={() => saveMatrixEdit(deliverySummary, orderMatrix)}>{matrixSaving ? "Enregistrement…" : "Enregistrer les modifications"}</button><button className="ghost" type="button" disabled={matrixSaving} onClick={() => { setMatrixEditingDate(""); setMatrixDraft({}); }}>Annuler</button></> : <>
+          <div className="matrix-heading"><div className="matrix-heading-title">
+            <h3>Quantités par client</h3>
+            <button className="ghost no-print matrix-fullscreen-open" type="button" aria-haspopup="dialog" disabled={Boolean(matrixEditingDate || validatingDeliveryDate)} onClick={() => openMatrixFullscreen(deliverySummary.preparationDate)}>Plein écran</button>
+          </div><div className="actions no-print">{matrixEditing ? <><button className="primary" type="button" disabled={matrixSaving} onClick={() => saveMatrixEdit(deliverySummary, orderMatrix)}>{matrixSaving ? "Enregistrement…" : "Enregistrer les modifications"}</button><button className="ghost" type="button" disabled={matrixSaving} onClick={() => { setMatrixEditingDate(""); setMatrixDraft({}); }}>Annuler</button></> : <>
             <button className="ghost matrix-edit-button" type="button" disabled={Boolean(validatingDeliveryDate)} onClick={() => startMatrixEdit(deliverySummary, orderMatrix)}>Modifier le tableau</button>
             <button className="ghost" type="button" disabled={Boolean(validatingDeliveryDate)} onClick={() => {
               if (matrixEmailDate === deliverySummary.preparationDate) setMatrixEmailDate("");
@@ -1328,7 +1350,8 @@ export default function Admin() {
             <div className="matrix-email-clients">{orderMatrix.clients.map((client) => <label key={client.id}><input type="checkbox" checked={matrixEmailTargetIds.includes(client.id)} onChange={(event) => setMatrixEmailTargetIds((current) => event.target.checked ? [...current, client.id] : current.filter((id) => id !== client.id))} />{client.name}</label>)}</div>
             <button className="primary" type="button" disabled={sendingMatrixEmails || !matrixEmailTargetIds.length} onClick={() => sendMatrixUpdateEmails(deliverySummary)}>{sendingMatrixEmails ? "Envoi en cours…" : `Envoyer à ${matrixEmailTargetIds.length} client${matrixEmailTargetIds.length > 1 ? "s" : ""}`}</button>
           </div>}
-          <div className="client-order-matrix-wrap">
+          <MatrixViewport fullscreen={matrixFullscreen} onClose={closeMatrixFullscreen}
+            error={matrixFullscreen && preparationError} onCloseError={() => setPreparationError("")}>
             <table className="client-order-matrix">
               <thead><tr><th scope="col">Produit</th>{orderMatrix.clients.map((client) => <th className="client-column" style={clientColumnStyle(client.id)} scope="col" key={client.id}>{client.name}</th>)}</tr></thead>
               <tbody>{orderMatrix.rows.map((row) => <tr key={row.id}>
@@ -1346,7 +1369,7 @@ export default function Admin() {
                 })}
               </tr>)}</tbody>
             </table>
-          </div>
+          </MatrixViewport>
         </section>
 
         {deliverySummary.baskets?.length > 0 && <div className="harvest-baskets">
@@ -1919,6 +1942,49 @@ export default function Admin() {
       </section>
     </main>
   );
+}
+
+function MatrixViewport({ fullscreen, onClose, error, onCloseError, children }) {
+  const dialogRef = useRef(null);
+  const scrollRef = useRef(null);
+  const inlineScroll = useRef(null);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    const scroll = scrollRef.current;
+    if (fullscreen && !dialog.matches(":modal")) {
+      inlineScroll.current = { left: scroll.scrollLeft, top: scroll.scrollTop };
+      dialog.close();
+      dialog.showModal();
+      scroll.scrollTo(inlineScroll.current);
+    } else if (!fullscreen && dialog.matches(":modal")) {
+      dialog.close();
+      dialog.show();
+      scroll.scrollTo(inlineScroll.current);
+      dialog.closest(".client-order-matrix-section")?.querySelector(".matrix-fullscreen-open")?.focus({ preventScroll: true });
+    }
+  }, [fullscreen]);
+
+  return <dialog ref={dialogRef} open className="matrix-viewport" aria-label="Quantités par client"
+    role={fullscreen ? undefined : "presentation"}
+    onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <div className="matrix-fullscreen-bar no-print" hidden={!fullscreen}>
+      <strong>Quantités par client</strong>
+      <button className="ghost" type="button" onClick={onClose}>Revenir à la page</button>
+    </div>
+    <div ref={scrollRef} className="client-order-matrix-wrap">{children}</div>
+    {error && <PreparationError message={error} onClose={onCloseError} />}
+  </dialog>;
+}
+
+function PreparationError({ message, onClose }) {
+  return <div className="admin-error-overlay" role="presentation">
+    <section className="admin-error-dialog" role="alertdialog" aria-modal="true" aria-labelledby="preparation-error-title">
+      <button type="button" aria-label="Fermer le message d’erreur" onClick={onClose}>×</button>
+      <strong id="preparation-error-title">La validation n’a pas été enregistrée</strong>
+      <p>{message}</p>
+    </section>
+  </div>;
 }
 
 function ProductEditor({ product, categories, onChange, onToggleListed, onDelete, disabled = false }) {

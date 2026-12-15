@@ -670,6 +670,7 @@ form {
 .product-unit-hint { display: block; margin-top: 3px; font-size: 0.75rem; font-weight: 700; }
 
 .client-order-matrix-section { margin: 22px 0; }
+.matrix-viewport { position: static; width: auto; max-width: none; max-height: none; margin: 0; padding: 0; overflow: visible; border: 0; background: transparent; color: inherit; }
 .client-order-matrix-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 .client-order-matrix { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .client-order-matrix th,
@@ -692,6 +693,9 @@ form {
 .matrix-check-cell .mobile-prep-check { display: block; width: 22px; min-width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
 .matrix-check-cell:has(.mobile-prep-check:checked) { opacity: .55; text-decoration: line-through; }
 .matrix-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.matrix-heading-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.matrix-heading-title h3 { margin: 0; }
+.matrix-fullscreen-open { min-height: 44px; }
 .matrix-heading .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 760px); }
 .matrix-heading .actions > button { min-width: 0; min-height: 48px; padding: 9px 12px; white-space: normal; text-align: center; line-height: 1.2; }
 .matrix-email-picker { display: grid; gap: 10px; margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #f9fbf5; }
@@ -707,6 +711,24 @@ form {
 .matrix-quantity-editor small { white-space: nowrap; }
 
 @media screen {
+  body:has(.matrix-viewport:modal) { overflow: hidden; }
+  .matrix-viewport:modal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    overflow: hidden;
+    background: #fff;
+  }
+  .matrix-fullscreen-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .matrix-fullscreen-bar[hidden] { display: none; }
+  .matrix-fullscreen-bar button { min-height: 44px; }
+  .matrix-viewport:modal .client-order-matrix-wrap { flex: 1; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; }
   .client-order-matrix th:first-child { width: 1%; padding-inline: 7px; }
   .matrix-product-name {
     display: block;
@@ -715,6 +737,10 @@ form {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .client-order-matrix thead th { position: sticky; top: 0; z-index: 4; box-shadow: 0 1px 0 var(--line); }
+  .client-order-matrix th:first-child { position: sticky; left: 0; z-index: 3; background: #f4f8ea; box-shadow: 1px 0 0 var(--line); }
+  .client-order-matrix thead th:first-child { z-index: 6; }
+  .client-order-matrix tbody tr:nth-child(even) th:first-child { background: #f8faf5; }
 }
 
 @media (max-width: 1200px) {
@@ -730,11 +756,7 @@ form {
   .crate-salad-details > div:has(.mobile-prep-check:checked) { opacity: .55; text-decoration: line-through; }
   .client-order-matrix-wrap { position: relative; max-height: min(68vh, 720px); overflow: auto; overscroll-behavior: contain; }
   .client-order-matrix { width: max-content; min-width: 100%; }
-  .client-order-matrix thead th { position: sticky; top: 0; z-index: 4; box-shadow: 0 1px 0 var(--line); }
   .client-order-matrix thead .client-column { min-width: 125px; }
-  .client-order-matrix th:first-child { position: sticky; left: 0; z-index: 3; background: #f4f8ea; box-shadow: 1px 0 0 var(--line); }
-  .client-order-matrix thead th:first-child { z-index: 6; }
-  .client-order-matrix tbody tr:nth-child(even) th:first-child { background: #f8faf5; }
 }
 
 @media (max-width: 700px) {
