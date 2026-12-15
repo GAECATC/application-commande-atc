@@ -1343,7 +1343,7 @@ export default function Admin() {
           const siteGroup = siteGroups.get(deliverySummary.preparationDate);
           const totals = addSitePreparationTotals(deliverySummary.totals, siteGroup?.totals);
           const orderMatrix = buildOrderMatrix(deliverySummary.orders);
-          const crateSummary = deliverySummary.crates || buildCrateSummary(deliverySummary.orders);
+          const crateSummary = buildCrateSummary(deliverySummary.orders, siteGroup?.totals);
           const saladCrates = crateSummary.filter((row) => row.isSalad);
           const otherCrates = crateSummary.filter((row) => !row.isSalad);
           const matrixEditing = matrixEditingDate === deliverySummary.preparationDate;

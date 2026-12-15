@@ -132,6 +132,11 @@ Les coches du tableau site utilisent le stockage existant avec le préfixe
 `site:`. Elles sont rechargées avec les groupes de retrait et sont conservées
 lorsque la dernière commande professionnelle de cette date est validée.
 
+Les caisses à prévoir sont calculées sur les lignes professionnelles et les
+totaux convertis du site de la même date. Les capacités et les types de caisses
+des laitues restent appliqués selon leur origine. La mâche compte pour une
+caisse de 1,1 kg, conformément à la confirmation d’Achraf du 15/12/2026.
+
 Le 15/12/2026, la connexion du compte dédié a été testée depuis le serveur de
 l’application. Le fichier privé `data/.atc-presta-private.json` contient les
 paramètres de connexion. Il est exclu de Git et créé avec accès limité au compte

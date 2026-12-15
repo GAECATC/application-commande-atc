@@ -134,3 +134,28 @@ test("daïkon et daïcon restent des plateaux de 10 kg, distincts des radis noir
     assert.equal(formatCrateCount(row), "2,5 plateaux");
   }
 });
+
+test("les quantités du site sont additionnées aux commandes professionnelles avant le calcul des caisses", () => {
+  const pro = [{ partnerId: "pro", items: [
+    { productId: "carotte", productName: "Carotte", unit: "kg", quantity: 12 },
+    { productId: "mache", productName: "Mâche", unit: "kg", quantity: 2.6 }
+  ] }];
+  const site = [
+    { productId: "autre-carotte", productName: "Carotte", unit: "kg", quantity: 3 },
+    { productId: "mache-mesclum-kg", productName: "Mâche", unit: "kg", quantity: 0.7 },
+    { productId: "laitue", productName: "Laitue batavia verte", unit: "piece", quantity: 12 }
+  ];
+  const rows = buildCrateSummary(pro, site);
+  const carrot = rows.find((row) => row.name === "Carotte");
+  assert.equal(carrot.quantity, 15);
+  assert.equal(carrot.fullCrates, 1);
+  const mache = rows.find((row) => row.name === "Mâche");
+  assert.equal(mache.quantity, 3.3);
+  assert.equal(mache.capacity, 1.1);
+  assert.equal(mache.fullCrates, 3);
+  assert.equal(mache.remainder, 0);
+  assert.equal(formatCrateCount(mache), "3 caisses");
+  assert.equal(rows.find((row) => row.isSalad).type, "verte");
+  assert.equal(pro[0].items[1].quantity, 2.6);
+  assert.equal(buildCrateSummary([], site).find((row) => row.name === "Mâche").quantity, 0.7);
+});
