@@ -110,6 +110,14 @@ incohérentes avec leurs titres. Aucune correction du catalogue marchand demand�
 
 ## Lecture directe depuis l’administration
 
+Pour réafficher dans ATC des commandes payées dont la date de retrait est
+passée, utiliser `node scripts/restore-site-preparation.js DATE_DU_JOUR DATE_ORIGINE ID...`.
+La commande vérifie la sélection dans PrestaShop en lecture seule et sauvegarde
+le précédent réglage avant d’écrire `data/site-preparation-restorations.json`,
+exclu de Git. La préparation est affichée à la date choisie avec les mêmes vues,
+totaux et caisses. Les dates de retrait et les paiements du site restent conservés.
+Les réaffichages expirent après leur nouvelle date de préparation.
+
 Confirmation d’Achraf après l’audit du 15/12/2026 — pour la bette, la carotte
 vrac, la courge carrat, le potimarron, l’oignon, le panais, la patate douce,
 le sac de pommes de terre et le prêt à cuisiner patate douce, une unité

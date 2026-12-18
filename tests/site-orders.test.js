@@ -94,6 +94,27 @@ test("les retraits passés déjà payés sortent du récapitulatif sans alerte",
   assert.deepEqual(result.groups, []);
 });
 
+test("les neuf commandes réaffichées aujourd’hui conservent leurs montants et quantités sans double comptage", () => {
+  const amounts = ["11.10", "10.80", "23.40", "14.60", "46.30", "15.80", "41.10", "42.70", "17.00"];
+  const restored = amounts.map((amount, index) => ({
+    ...row, orderId: 105 - index, lineId: index + 1, reference: `R${index}`, amount
+  }));
+  const before = JSON.stringify(restored);
+  const preparationOverrides = Object.fromEntries(restored.map((order) => [order.orderId, "2026-12-18"]));
+  const result = buildSiteOrders([...restored, restored[0], { ...row, orderId: 96, lineId: 12 }], {
+    mappings, products, today: "2026-12-18", preparationOverrides
+  });
+  assert.equal(result.groups.length, 1);
+  assert.equal(result.groups[0].preparationDate, "2026-12-18");
+  assert.equal(result.groups[0].count, 9);
+  assert.equal(result.groups[0].total, 222.8);
+  assert.equal(result.groups[0].totals[0].quantity, 13.5);
+  assert.deepEqual(result.reviews, []);
+  assert.equal(JSON.stringify(restored), before);
+  const tomorrow = buildSiteOrders(restored, { mappings, products, today: "2026-12-19", preparationOverrides });
+  assert.deepEqual(tomorrow.groups, []);
+});
+
 test("les neuf conditionnements confirmés par Achraf valent chacun un kilo", () => {
   const configuration = require("../data/prestashop-product-map.json");
   const catalog = require("../data/seed.json").products;
