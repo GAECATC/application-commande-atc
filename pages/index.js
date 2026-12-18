@@ -224,7 +224,8 @@ export default function ClientPortal({ initialSession }) {
       setEditingOrder(null);
       await loadOrders(partnerId, code);
       const deliveryDate = data.delivery?.deliveryDate || data.order?.deliveryDate;
-      setMessage(`${isEditing ? "Commande modifiée" : "Commande enregistrée"} pour le ${formatDate(deliveryDate)}.${emailResultMessage(data.email)}`);
+      const period = data.delivery?.period;
+      setMessage(`${isEditing ? "Commande modifiée" : "Commande enregistrée"} pour le ${formatDate(deliveryDate)}${period ? ` ${period}` : ""}.${emailResultMessage(data.email)}`);
     } catch (error) {
       setErrorMessage(navigator.onLine === false
         ? "La connexion internet de cet appareil est interrompue. Actualisez toute la page lorsque la connexion est revenue avant de réessayer."
@@ -315,7 +316,7 @@ export default function ClientPortal({ initialSession }) {
       <section className={`status-band${partner ? ` ${styles.delivery}` : ""}`}>
         <div>
           <span className="badge">{session.delivery.label}</span>
-          <h2>Livraison prévue le {formatDate(session.delivery.deliveryDate)}</h2>
+          <h2>Livraison prévue le {formatDate(session.delivery.deliveryDate)}{session.delivery.period && ` ${session.delivery.period}`}</h2>
           {!partner && <p>Commande attendue au plus tard {session.delivery.cutoffLabel}.</p>}
         </div>
         {partner && <p className={styles.deadline}>Commande attendue au plus tard<br /> <strong>{session.delivery.cutoffLabel}.</strong></p>}

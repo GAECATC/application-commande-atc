@@ -5,7 +5,10 @@ const { normalizeBasketSearch } = require("../lib/basket-search");
 const { getBasketUnitPrice } = require("../lib/basket-pricing");
 const { getNextPartnerDelivery, getAdminDelivery } = require("../lib/schedule");
 const money = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
-const dateLabel = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
+const dateLabel = (value, period) => {
+  const date = new Date(`${value}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
+  return period ? `${date} ${period}` : date;
+};
 
 export default function AdminOrderEntry({ partners, baskets, password, onSaved }) {
   const [partnerId, setPartnerId] = useState("");
@@ -46,14 +49,14 @@ export default function AdminOrderEntry({ partners, baskets, password, onSaved }
     event.preventDefault();
     if (busy || submitted || loading || unavailable.length || dateError || (!items.length && !selected.length)) return;
     const recap = [...selected.map((b) => `${basketQuantities[b.id]} × ${b.name}`), ...items.map((item) => `${item.quantity} ${products.find((p) => p.id === item.productId)?.unit} ${products.find((p) => p.id === item.productId)?.name}`)].join("\n");
-    if (!window.confirm(`Enregistrer pour ${partner.name}, livraison ${dateLabel(deliveryDate)} ?\n\n${recap}\n\nTotal estimé : ${money.format(total)}`)) return;
+    if (!window.confirm(`Enregistrer pour ${partner.name}, livraison ${dateLabel(deliveryDate, delivery.period)} ?\n\n${recap}\n\nTotal estimé : ${money.format(total)}`)) return;
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json", "x-admin-password": password }, body: JSON.stringify({ action: "admin-create", availabilityOnly: true, partnerId, deliveryDate, items, basketSelections: selected.map((b) => ({ basketId: b.id, quantity: Number(basketQuantities[b.id]) })), comment, sendEmail }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Commande refusée");
       setSubmitted(true); setQuantities({}); setBasketQuantities({}); setComment("");
-      setMessage(`Commande enregistrée pour le ${dateLabel(data.delivery.deliveryDate)}.${sendEmail && !data.email?.sent ? " Le mail n’a pas été envoyé." : ""}`);
+      setMessage(`Commande enregistrée pour le ${dateLabel(data.delivery.deliveryDate, data.delivery.period)}.${sendEmail && !data.email?.sent ? " Le mail n’a pas été envoyé." : ""}`);
       await onSaved();
     } catch (error) { setMessage(`Enregistrement non confirmé : ${error.message}. Vérifiez les commandes avant de recommencer.`); setSubmitted(true); }
     finally { setBusy(false); }
@@ -64,6 +67,7 @@ export default function AdminOrderEntry({ partners, baskets, password, onSaved }
       <div className="admin-entry-fields">
         <label>Client<select required value={partnerId} onChange={(e) => { const id = e.target.value; setPartnerId(id); setProducts([]); setLoading(Boolean(id)); setQuantities({}); setBasketQuantities({}); setComment(""); setSendEmail(false); setMessage(""); setSearch(""); setCategory(""); setAvailabilityMessage(""); setDeliveryDate(id ? getNextPartnerDelivery(partners.find((p) => p.id === id) || id).deliveryDate : ""); }}><option value="">Choisir un client</option>{partners.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Livraison<input type="date" required value={deliveryDate} onChange={(e) => { setDeliveryDate(e.target.value); setQuantities({}); setProducts([]); setAvailabilityMessage(""); setCategory(""); setSearch(""); setMessage(""); setLoading(Boolean(partnerId && e.target.value)); }} /></label>
+        {delivery?.period && <p>Livraison {delivery.period}</p>}
         {isStudentPartner(partner || partnerId) && delivery && <p>Préparation : {dateLabel(delivery.preparationDate)}</p>}
       </div>
       {dateError && <p role="alert">{dateError}</p>}
